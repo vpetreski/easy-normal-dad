@@ -6,7 +6,8 @@ import { clamp, easeOutBack, easeOutCubic } from '../engine/math';
 import { C, DIFF_COLOR, dimInk, highContrast, reducedMotion, syncTheme } from './theme';
 import { drawText, formatScore, formatTime, measureText } from './text';
 import { roundRect } from './widgets';
-import { drawClapIcon, drawHands, drawNose, drawSockIcon } from './icons';
+import { drawClapIcon, drawHands, drawMachineIcon, drawNose, drawSockIcon } from './icons';
+import { langShortcut } from './uiinput';
 
 const roll = { shown: 0, last: -1, pop: 0, prevScore: 0 };
 
@@ -20,6 +21,7 @@ export function rollScore(shown: number, target: number, dt: number): number {
 
 export function drawHud(ctx: CanvasRenderingContext2D, hud: HudState, s: Services): void {
   syncTheme(s.settings);
+  langShortcut(s); // L switches the language during play too
   const now = s.now();
   const dt = roll.last < 0 ? 1 : clamp(now - roll.last, 0, 0.25);
   roll.last = now;
@@ -40,113 +42,128 @@ export function drawHud(ctx: CanvasRenderingContext2D, hud: HudState, s: Service
   ctx.fillStyle = highContrast() ? '#fff' : 'rgba(255, 211, 77, 0.18)';
   ctx.fillRect(0, H - (highContrast() ? 2 : 1), VIEW_W, highContrast() ? 2 : 1);
 
-  // left: SCENE n pill, room name, difficulty tag
-  let x = 16;
+  // measure the right group first (it never shrinks), then fit the left group into what is left
+  const timeText = formatTime(hud.time);
+  const scoreText = formatScore(roll.shown);
+  const itemsText = `${hud.items}/${hud.itemsTotal}`;
+  const timeW = measureText(ctx, timeText, { size: 24, font: 'mono', weight: 400 });
+  const scoreW = measureText(ctx, scoreText, { size: 28, weight: 700 });
+  const itemsW = measureText(ctx, itemsText, { size: 24, weight: 600 });
+  const boss = hud.bossHealth !== undefined;
+  const rightEdge = VIEW_W - (s.touch.enabled ? s.touch.pauseRadius * 2 + 40 : 16);
+  const rightW = (boss ? 3 * 24 + 34 + 20 : 0) + 34 + 54 + 18 + 30 + 20 + timeW + 22 + scoreW + 22 + itemsW + 32;
+  const leftLimit = rightEdge - rightW - 24;
+
+  let x = 14;
   const sceneText = s.t('hud.scene', { n: hud.levelIndex + 1 });
-  const sw = measureText(ctx, sceneText, { size: 16, weight: 700 }) + 18;
-  roundRect(ctx, x, cy - 12, sw, 24, 6);
+  const sw = measureText(ctx, sceneText, { size: 18, weight: 700 }) + 18;
+  roundRect(ctx, x, cy - 14, sw, 28, 7);
   ctx.fillStyle = C.yellow;
   ctx.fill();
-  drawText(ctx, sceneText, x + sw / 2, cy + 1, { size: 16, weight: 700, color: C.outline, align: 'center', baseline: 'middle', outline: false });
+  drawText(ctx, sceneText, x + sw / 2, cy + 1, { size: 18, weight: 700, color: C.outline, align: 'center', baseline: 'middle', outline: false });
   x += sw + 12;
-  drawText(ctx, hud.levelName, x, cy + 1, { size: 20, weight: 600, baseline: 'middle', maxWidth: 270 });
-  x += Math.min(270, measureText(ctx, hud.levelName, { size: 20, weight: 600 })) + 12;
+  const takeLabel = s.t('hud.take');
+  const takesW = measureText(ctx, takeLabel, { size: 18, weight: 700 }) + 14 + 4 * 34;
   const dname = s.t(`menu.${hud.difficulty}`);
-  const dw = measureText(ctx, dname, { size: 16, weight: 600 }) + 16;
-  roundRect(ctx, x, cy - 11, dw, 22, 11);
-  ctx.lineWidth = 1.5;
-  ctx.strokeStyle = DIFF_COLOR[hud.difficulty];
-  ctx.stroke();
-  drawText(ctx, dname, x + dw / 2, cy + 1, { size: 16, weight: 600, color: DIFF_COLOR[hud.difficulty], align: 'center', baseline: 'middle' });
-  x += dw + 22;
-
+  const dw = measureText(ctx, dname, { size: 18, weight: 600 }) + 18;
+  const nameFull = measureText(ctx, hud.levelName, { size: 24, weight: 600 });
+  let nameMax = leftLimit - x - takesW - 22;
+  const showDiff = nameMax - Math.min(nameFull, 280) >= dw + 12;
+  if (showDiff) nameMax -= dw + 12;
+  const nameW = Math.max(60, Math.min(nameFull, nameMax, 280));
+  drawText(ctx, hud.levelName, x, cy + 1, { size: 24, weight: 600, baseline: 'middle', maxWidth: nameW });
+  x += nameW + 12;
+  if (showDiff) {
+    roundRect(ctx, x, cy - 13, dw, 26, 13);
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = DIFF_COLOR[hud.difficulty];
+    ctx.stroke();
+    drawText(ctx, dname, x + dw / 2, cy + 1, { size: 18, weight: 600, color: DIFF_COLOR[hud.difficulty], align: 'center', baseline: 'middle' });
+    x += dw + 12;
+  }
+  x += 10;
   // takes: four clapperboards, used ones crossed out
-  drawText(ctx, s.t('hud.take'), x, cy + 1, { size: 16, weight: 700, color: dimInk(), baseline: 'middle' });
-  x += measureText(ctx, s.t('hud.take'), { size: 16, weight: 700 }) + 20;
+  drawText(ctx, takeLabel, x, cy + 1, { size: 18, weight: 700, color: dimInk(), baseline: 'middle' });
+  x += measureText(ctx, takeLabel, { size: 18, weight: 700 }) + 28;
   for (let i = 1; i <= 4; i++) {
     const state = i < hud.take ? 'used' : i === hud.take ? 'current' : 'left';
-    drawClapIcon(ctx, x, cy + 1, 24, state);
-    x += 31;
+    drawClapIcon(ctx, x, cy + 1, 28, state);
+    x += 34;
   }
 
-  // right group, laid out from the right edge (leave room for the touch pause button)
-  let rx = VIEW_W - (s.touch.enabled ? 84 : 18);
-  if (hud.bossHealth !== undefined) {
-    const pips = 3, filled = Math.ceil(clamp(hud.bossHealth, 0, 1) * pips - 1e-6);
+  // right group, from the right edge
+  let rx = rightEdge;
+  if (boss) {
+    const pips = 3, filled = Math.ceil(clamp(hud.bossHealth!, 0, 1) * pips - 1e-6);
     for (let i = pips - 1; i >= 0; i--) {
-      const px = rx - 10;
       ctx.beginPath();
-      ctx.arc(px, cy, 8, 0, Math.PI * 2);
+      ctx.arc(rx - 10, cy, 9, 0, Math.PI * 2);
       ctx.fillStyle = i < filled ? C.red : 'rgba(255,255,255,0.12)';
       ctx.fill();
       ctx.lineWidth = 2;
       ctx.strokeStyle = i < filled ? '#ffd0d5' : 'rgba(255,255,255,0.3)';
       ctx.stroke();
-      rx -= 22;
+      rx -= 24;
     }
-    drawText(ctx, s.t('hud.boss'), rx - 4, cy + 1, { size: 16, color: dimInk(), align: 'right', baseline: 'middle' });
-    rx -= measureText(ctx, s.t('hud.boss'), { size: 16 }) + 22;
+    drawMachineIcon(ctx, rx - 14, cy + 1, 30, hud.bossHealth! < 0.34 ? 'angry' : 'calm', now);
+    rx -= 34 + 20;
   }
   // sniff: a nose that glows and pulses faster as the pair gets closer
   const sn = clamp(hud.sniff, 0, 1);
   const pulse = reducedMotion() ? 0 : Math.max(0, Math.sin(now * (2 + sn * 10))) * sn * 0.35;
-  drawNose(ctx, rx - 16, cy, 26 * (1 + pulse * 0.4), sn * (0.7 + pulse));
-  const barW = 56;
-  roundRect(ctx, rx - 40 - barW, cy - 4, barW, 8, 4);
-  ctx.fillStyle = 'rgba(255,255,255,0.1)';
+  drawNose(ctx, rx - 16, cy - 2, 22 * (1 + pulse * 0.3), sn * (0.7 + pulse));
+  const barW = 50;
+  roundRect(ctx, rx - 38 - barW, cy - 5, barW, 10, 5);
+  ctx.fillStyle = 'rgba(255,255,255,0.12)';
   ctx.fill();
   if (sn > 0.01) {
-    roundRect(ctx, rx - 40 - barW, cy - 4, Math.max(8, barW * sn), 8, 4);
+    roundRect(ctx, rx - 38 - barW, cy - 5, Math.max(10, barW * sn), 10, 5);
     ctx.fillStyle = sn > 0.66 ? '#ffb36b' : sn > 0.33 ? '#ffd38a' : '#a6b8d8';
     ctx.fill();
   }
-  rx -= 40 + barW + 24;
+  rx -= 34 + barW + 18;
   // dash charge ring
   const dc = clamp(hud.dashCharge, 0, 1);
-  ctx.lineWidth = 4;
+  ctx.lineWidth = 5;
   ctx.strokeStyle = 'rgba(255,255,255,0.14)';
   ctx.beginPath();
-  ctx.arc(rx - 12, cy, 11, 0, Math.PI * 2);
+  ctx.arc(rx - 14, cy, 12, 0, Math.PI * 2);
   ctx.stroke();
   ctx.strokeStyle = dc >= 1 ? C.mint : C.blue;
   ctx.beginPath();
-  ctx.arc(rx - 12, cy, 11, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * dc);
+  ctx.arc(rx - 14, cy, 12, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * dc);
   ctx.stroke();
   if (dc >= 1) {
     ctx.fillStyle = C.mint;
     ctx.beginPath();
-    ctx.moveTo(rx - 15, cy - 6);
-    ctx.lineTo(rx - 7, cy);
-    ctx.lineTo(rx - 15, cy + 6);
+    ctx.moveTo(rx - 18, cy - 6);
+    ctx.lineTo(rx - 9, cy);
+    ctx.lineTo(rx - 18, cy + 6);
     ctx.closePath();
     ctx.fill();
   }
-  rx -= 24 + 22;
+  rx -= 30 + 20;
   // time
-  const timeText = formatTime(hud.time);
-  drawText(ctx, timeText, rx, cy + 1, { size: 20, font: 'mono', weight: 400, align: 'right', baseline: 'middle', color: C.ink });
-  rx -= measureText(ctx, timeText, { size: 20, font: 'mono', weight: 400 }) + 22;
+  drawText(ctx, timeText, rx, cy + 1, { size: 24, font: 'mono', weight: 400, align: 'right', baseline: 'middle', color: C.ink });
+  rx -= timeW + 22;
   // score, rolling
-  const scoreText = formatScore(roll.shown);
   ctx.save();
-  const sc = 1 + (reducedMotion() ? 0 : easeOutCubic(roll.pop) * 0.18);
-  const scoreW = measureText(ctx, scoreText, { size: 22, weight: 700 });
+  const sc = 1 + (reducedMotion() ? 0 : easeOutCubic(roll.pop) * 0.16);
   ctx.translate(rx - scoreW / 2, cy + 1);
   ctx.scale(sc, sc);
-  drawText(ctx, scoreText, 0, 0, { size: 22, weight: 700, color: C.yellow, align: 'center', baseline: 'middle' });
+  drawText(ctx, scoreText, 0, 0, { size: 28, weight: 700, color: C.yellow, align: 'center', baseline: 'middle' });
   ctx.restore();
   rx -= scoreW + 22;
   // items
-  const itemsText = `${hud.items}/${hud.itemsTotal}`;
-  drawText(ctx, itemsText, rx, cy + 1, { size: 20, weight: 600, align: 'right', baseline: 'middle', color: hud.items >= hud.itemsTotal && hud.itemsTotal > 0 ? C.mint : C.ink });
-  rx -= measureText(ctx, itemsText, { size: 20, weight: 600 }) + 10;
+  drawText(ctx, itemsText, rx, cy + 1, { size: 24, weight: 600, align: 'right', baseline: 'middle', color: hud.items >= hud.itemsTotal && hud.itemsTotal > 0 ? C.mint : C.ink });
+  rx -= itemsW + 12;
   ctx.fillStyle = C.yellow;
   ctx.beginPath();
-  ctx.arc(rx - 8, cy, 8, 0, Math.PI * 2);
+  ctx.arc(rx - 10, cy, 10, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = '#e0a92a';
   ctx.beginPath();
-  ctx.arc(rx - 8, cy, 4, 0, Math.PI * 2);
+  ctx.arc(rx - 10, cy, 5, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
 
@@ -159,9 +176,9 @@ export function drawHud(ctx: CanvasRenderingContext2D, hud: HudState, s: Service
 function drawMassagePill(ctx: CanvasRenderingContext2D, secs: number, s: Services, now: number): void {
   const label = s.t('hud.noDeps');
   const timeText = `${secs.toFixed(1)}s`;
-  const lw = measureText(ctx, label, { size: 18, weight: 600 });
-  const tw = measureText(ctx, timeText, { size: 18, font: 'mono', weight: 700 });
-  const w = 44 + tw + 14 + lw + 22, h = 34;
+  const lw = measureText(ctx, label, { size: 22, weight: 600 });
+  const tw = measureText(ctx, timeText, { size: 22, font: 'mono', weight: 700 });
+  const w = 52 + tw + 14 + lw + 24, h = 40;
   const x = (VIEW_W - w) / 2, y = ROOM_Y + 7;
   ctx.save();
   roundRect(ctx, x, y, w, h, h / 2);
@@ -170,15 +187,15 @@ function drawMassagePill(ctx: CanvasRenderingContext2D, secs: number, s: Service
   ctx.lineWidth = 2;
   ctx.strokeStyle = C.mint;
   ctx.stroke();
-  drawHands(ctx, x + 24, y + h / 2 + 1, 26, reducedMotion() ? 0 : now);
-  drawText(ctx, timeText, x + 44, y + h / 2 + 1, { size: 18, font: 'mono', weight: 700, baseline: 'middle', color: C.mint });
-  drawText(ctx, label, x + 44 + tw + 14, y + h / 2 + 1, { size: 18, weight: 600, baseline: 'middle' });
+  drawHands(ctx, x + 28, y + h / 2 + 1, 30, reducedMotion() ? 0 : now);
+  drawText(ctx, timeText, x + 52, y + h / 2 + 1, { size: 22, font: 'mono', weight: 700, baseline: 'middle', color: C.mint });
+  drawText(ctx, label, x + 52 + tw + 14, y + h / 2 + 1, { size: 22, weight: 600, baseline: 'middle' });
   ctx.restore();
 }
 
 function drawHintPill(ctx: CanvasRenderingContext2D, hint: string): void {
-  const w = Math.min(900, measureText(ctx, hint, { size: 18, weight: 600 }) + 36), h = 32;
-  const x = (VIEW_W - w) / 2, y = VIEW_H - 8 - 40;
+  const w = Math.min(1000, measureText(ctx, hint, { size: 22, weight: 600 }) + 40), h = 38;
+  const x = (VIEW_W - w) / 2, y = VIEW_H - 8 - 43;
   ctx.save();
   roundRect(ctx, x, y, w, h, h / 2);
   ctx.fillStyle = highContrast() ? '#000' : 'rgba(11, 10, 16, 0.78)';
@@ -186,7 +203,7 @@ function drawHintPill(ctx: CanvasRenderingContext2D, hint: string): void {
   ctx.lineWidth = highContrast() ? 2 : 1;
   ctx.strokeStyle = highContrast() ? '#fff' : 'rgba(255,244,230,0.22)';
   ctx.stroke();
-  drawText(ctx, hint, VIEW_W / 2, y + h / 2 + 1, { size: 18, weight: 600, align: 'center', baseline: 'middle', maxWidth: w - 24 });
+  drawText(ctx, hint, VIEW_W / 2, y + h / 2 + 1, { size: 22, weight: 600, align: 'center', baseline: 'middle', maxWidth: w - 24 });
   ctx.restore();
 }
 
@@ -278,11 +295,12 @@ export function drawTouchControls(ctx: CanvasRenderingContext2D, touch: TouchVie
   ctx.strokeStyle = hc ? '#fff' : 'rgba(255,255,255,0.45)';
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.arc(pc.x, pc.y, pr * 0.8, 0, Math.PI * 2);
+  ctx.arc(pc.x, pc.y, pr * 0.85, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
   ctx.fillStyle = '#fff';
-  ctx.fillRect(pc.x - 7, pc.y - 8, 5, 16);
-  ctx.fillRect(pc.x + 2, pc.y - 8, 5, 16);
+  const bh = pr * 0.7;
+  ctx.fillRect(pc.x - pr * 0.3, pc.y - bh / 2, pr * 0.2, bh);
+  ctx.fillRect(pc.x + pr * 0.1, pc.y - bh / 2, pr * 0.2, bh);
   ctx.restore();
 }

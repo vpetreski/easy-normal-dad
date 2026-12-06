@@ -9,6 +9,8 @@ import {
   drawFocusRing, drawIris, drawMachineIcon, drawPanel, drawParagraph, drawSlider, drawSockIcon, drawText, drawToggle,
   formatTime, layoutGrid, layoutRow, roundRect, syncTheme, type Focusable, type NavEvent,
 } from '../ui';
+import { drawLangPill, hitRect } from '../ui/widgets';
+import { langShortcut, toggleLang } from '../ui/uiinput';
 import { DIFF_COLOR, dimInk, faintInk, highContrast, reducedMotion } from '../ui/theme';
 import { drawLock } from '../ui/icons';
 import { wrapText, applyFont } from '../ui/text';
@@ -19,12 +21,15 @@ type Panel = null | 'settings' | 'achievements' | 'rooms';
 const DIFFS: Difficulty[] = ['easy', 'normal', 'dad'];
 const CARD_W = 340, CARD_H = 300, CARD_Y = 200;
 const CARD_X = layoutRow(3, CARD_W, 36, 0, VIEW_W);
-const BTN_W = 250, BTN_H = 58, BTN_Y = 548;
+const BTN_W = 270, BTN_H = 84, BTN_Y = 528;
 const BTN_X = layoutRow(3, BTN_W, 26, 0, VIEW_W);
 const MAIN_BUTTONS = ['settings', 'achievements', 'credits'] as const;
+const LANG_PILL: Rect = { x: VIEW_W / 2 - 80, y: 634, w: 160, h: 64 };
 
-const SETTINGS_PANEL: Rect = { x: 290, y: 50, w: 700, h: 620 };
-const ACH_PANEL: Rect = { x: 40, y: 30, w: 1200, h: 660 };
+const SETTINGS_PANEL: Rect = { x: 220, y: 14, w: 840, h: 692 };
+const ACH_PANEL: Rect = { x: 30, y: 14, w: 1220, h: 692 };
+/** Every sub-screen has its Back button in the header, top right, always visible and tappable. */
+const backIn = (p: Rect): Rect => ({ x: p.x + p.w - 36 - 200, y: p.y + 22, w: 200, h: 76 });
 const SETTING_ROWS = ['lang', 'master', 'music', 'sfx', 'reducedMotion', 'highContrast'] as const;
 
 export function createMenuScene(s: Services, _p: SceneParams): Scene {
@@ -44,22 +49,23 @@ export function createMenuScene(s: Services, _p: SceneParams): Scene {
   const mainItems = (): Focusable[] => [
     ...DIFFS.map((d, i) => ({ id: d, rect: cardRect(i), kind: 'card' as const })),
     ...MAIN_BUTTONS.map((b, i) => ({ id: b, rect: { x: BTN_X[i]!, y: BTN_Y, w: BTN_W, h: BTN_H }, kind: 'button' as const })),
+    { id: 'lang', rect: LANG_PILL, kind: 'button' as const },
   ];
   main.set(mainItems(), s.settings.lastDifficulty);
 
   // ── panels' layouts
-  const settingRect = (i: number): Rect => ({ x: SETTINGS_PANEL.x + 40, y: SETTINGS_PANEL.y + 110 + i * 70, w: SETTINGS_PANEL.w - 80, h: 60 });
-  const settingsBack: Rect = { x: VIEW_W / 2 - 110, y: SETTINGS_PANEL.y + SETTINGS_PANEL.h - 86, w: 220, h: 56 };
-  const achBack: Rect = { x: VIEW_W / 2 - 110, y: ACH_PANEL.y + ACH_PANEL.h - 82, w: 220, h: 56 };
-  const achCells = layoutGrid(ACHIEVEMENTS.length, 5, 214, 214, 16, { x: ACH_PANEL.x, y: ACH_PANEL.y + 100, w: ACH_PANEL.w, h: 444 });
+  const settingRect = (i: number): Rect => ({ x: SETTINGS_PANEL.x + 36, y: SETTINGS_PANEL.y + 120 + i * 92, w: SETTINGS_PANEL.w - 72, h: 84 });
+  const settingsBack = backIn(SETTINGS_PANEL);
+  const achBack = backIn(ACH_PANEL);
+  const achCells = layoutGrid(ACHIEVEMENTS.length, 5, 228, 272, 12, { x: ACH_PANEL.x, y: ACH_PANEL.y + 112, w: ACH_PANEL.w, h: 566 });
   const roomCount = (d: Difficulty) => clamp(s.progress.unlocked[d] ?? 0, 0, Math.max(0, LEVELS.length - 1)) + 1;
   const roomsPanel = (): Rect => {
-    const h = 150 + roomCount(roomsFor) * 66 + 80;
-    return { x: VIEW_W / 2 - 320, y: (VIEW_H - h) / 2, w: 640, h };
+    const h = 140 + roomCount(roomsFor) * 94 + 20;
+    return { x: VIEW_W / 2 - 360, y: (VIEW_H - h) / 2, w: 720, h };
   };
   const roomRect = (i: number): Rect => {
     const p = roomsPanel();
-    return { x: p.x + 50, y: p.y + 130 + i * 66, w: p.w - 100, h: 56 };
+    return { x: p.x + 40, y: p.y + 130 + i * 94, w: p.w - 80, h: 84 };
   };
 
   const openPanel = (p: Panel) => {
@@ -79,8 +85,7 @@ export function createMenuScene(s: Services, _p: SceneParams): Scene {
     } else if (p === 'rooms') {
       const n = roomCount(roomsFor);
       const items: Focusable[] = Array.from({ length: n }, (_, i) => ({ id: `room${i}`, rect: roomRect(i), kind: 'button' }));
-      const pr = roomsPanel();
-      items.push({ id: 'back', rect: { x: VIEW_W / 2 - 100, y: pr.y + pr.h - 76, w: 200, h: 52 }, kind: 'button' });
+      items.push({ id: 'back', rect: backIn(roomsPanel()), kind: 'button' });
       sub.set(items, `room${n - 1}`);
     }
   };
@@ -114,6 +119,7 @@ export function createMenuScene(s: Services, _p: SceneParams): Scene {
     } else if (id === 'settings') openPanel('settings');
     else if (id === 'achievements') openPanel('achievements');
     else if (id === 'credits') go(() => s.goto('credits'));
+    else if (id === 'lang') toggleLang(s);
   };
 
   const onSettings = (ev: NavEvent) => {
@@ -138,7 +144,11 @@ export function createMenuScene(s: Services, _p: SceneParams): Scene {
     }
   };
 
-  s.bridge.state = () => ({ panel, focus: panel ? sub.current?.id : main.current?.id, lang: s.settings.lang });
+  // ?debug: the screen, the focus and every tap target (tests check they are finger-sized)
+  s.bridge.state = () => ({
+    panel, focus: panel ? sub.current?.id : main.current?.id, lang: s.settings.lang,
+    targets: (panel ? sub.items : main.items).map((x) => ({ id: x.id, ...hitRect(x.rect) })),
+  });
 
   return {
     enter(from?: string) {
@@ -149,6 +159,7 @@ export function createMenuScene(s: Services, _p: SceneParams): Scene {
       time += dt;
       panelT += dt;
       device = trackDevice(device, input);
+      langShortcut(s);
       if (out.running) {
         if (out.update(dt)) next?.();
         return;
@@ -181,12 +192,13 @@ export function createMenuScene(s: Services, _p: SceneParams): Scene {
       MAIN_BUTTONS.forEach((b, i) => {
         drawButton(ctx, { x: BTN_X[i]!, y: BTN_Y, w: BTN_W, h: BTN_H }, t(`menu.${b}`), {
           focused: !panel && main.isFocused(b), t: time, pressed: main.pressed(b),
-        }, { size: 24 });
+        }, { size: 28 });
       });
+      drawLangPill(ctx, LANG_PILL, s.settings.lang, { focused: !panel && main.isFocused('lang'), t: time });
       // footer
       const hint = device === 'touch' ? t('menu.hintTouch') : device === 'gamepad' ? t('menu.hintPad') : t('menu.hintKeys');
-      drawText(ctx, hint, 30, VIEW_H - 26, { size: 18, color: faintInk() });
-      drawText(ctx, `✻ ${t('menu.madeWith')}`, VIEW_W - 30, VIEW_H - 26, { size: 18, color: faintInk(), align: 'right' });
+      drawText(ctx, hint, 30, VIEW_H - 26, { size: 22, color: dimInk(), maxWidth: LANG_PILL.x - 50 });
+      drawText(ctx, `✻ ${t('menu.madeWith')}`, VIEW_W - 30, VIEW_H - 26, { size: 22, color: dimInk(), align: 'right', maxWidth: VIEW_W - LANG_PILL.x - LANG_PILL.w - 50 });
       ctx.restore();
       if (panel) {
         ctx.fillStyle = highContrast() ? 'rgba(0,0,0,0.8)' : 'rgba(8,6,14,0.55)';
@@ -278,13 +290,13 @@ export function createMenuScene(s: Services, _p: SceneParams): Scene {
       ctx.fillRect(ix + 28, iy + 36, 64, 6);
     }
     // description
-    drawParagraph(ctx, t(`menu.${d}.desc`), r.x + 24, r.y + 172, r.w - 48, { size: 20, weight: 500, color: C.ink, lineHeight: 26, maxLines: 3 });
+    drawParagraph(ctx, t(`menu.${d}.desc`), r.x + 22, r.y + 166, r.w - 44, { size: 22, weight: 500, color: C.ink, lineHeight: 27, maxLines: 3 });
     // best time + rooms unlocked
     const best = s.progress.best[d];
-    drawText(ctx, t('menu.best', { time: formatTime(best) }), r.x + 24, r.y + r.h - 22, { size: 18, weight: 600, color: best !== null ? C.yellow : faintInk() });
+    drawText(ctx, t('menu.best', { time: formatTime(best) }), r.x + 22, r.y + r.h - 20, { size: 22, weight: 600, color: best !== null ? C.yellow : dimInk() });
     const unlocked = s.progress.unlocked[d] ?? 0;
     if (unlocked > 0 && LEVELS.length > 1) {
-      drawText(ctx, t('menu.unlocked', { n: Math.min(LEVELS.length, unlocked + 1), total: LEVELS.length }), r.x + r.w - 24, r.y + r.h - 22, { size: 16, color: C.mint, align: 'right' });
+      drawText(ctx, t('menu.unlocked', { n: Math.min(LEVELS.length, unlocked + 1), total: LEVELS.length }), r.x + r.w - 22, r.y + r.h - 20, { size: 22, weight: 600, color: C.mint, align: 'right' });
     }
     ctx.restore();
     if (focused) {
@@ -300,23 +312,23 @@ export function createMenuScene(s: Services, _p: SceneParams): Scene {
     ctx.save();
     ctx.translate(r.x + r.w - 66 + (scale - 1) * r.w * 0.5, r.y - 4 + lift);
     ctx.rotate(0.12);
-    applyFont(ctx, { size: 17, weight: 700 });
-    const lines = wrapText(text, 196, (x) => ctx.measureText(x).width);
-    const w = 220, h = 24 + lines.length * 21;
+    applyFont(ctx, { size: 20, weight: 700 });
+    const lines = wrapText(text, 206, (x) => ctx.measureText(x).width);
+    const w = 232, h = 26 + lines.length * 24;
     ctx.fillStyle = 'rgba(0,0,0,0.35)';
     ctx.fillRect(-w / 2 + 3, -h / 2 + 5, w, h);
     ctx.fillStyle = n > 0 ? '#bff3dc' : '#fff1a8';
     ctx.fillRect(-w / 2, -h / 2, w, h);
     ctx.fillStyle = 'rgba(255,255,255,0.5)';
     ctx.fillRect(-26, -h / 2 - 11, 52, 14); // tape
-    lines.forEach((l, i) => drawText(ctx, l, 0, -h / 2 + 27 + i * 21, { size: 17, weight: 700, color: '#3a2a1a', align: 'center', outline: false }));
+    lines.forEach((l, i) => drawText(ctx, l, 0, -h / 2 + 31 + i * 24, { size: 20, weight: 700, color: '#3a2a1a', align: 'center', outline: false }));
     ctx.restore();
   }
 
   function drawSettings(ctx: CanvasRenderingContext2D): void {
     const p = SETTINGS_PANEL;
     drawPanel(ctx, p, { radius: 26 });
-    drawText(ctx, t('settings.title'), p.x + 40, p.y + 72, { size: 44, weight: 700 });
+    drawText(ctx, t('settings.title'), p.x + 40, p.y + 78, { size: 46, weight: 700 });
     const set = s.settings;
     const st = (id: string) => ({ focused: sub.isFocused(id), t: time, pressed: sub.pressed(id) });
     SETTING_ROWS.forEach((id, i) => {
@@ -333,9 +345,9 @@ export function createMenuScene(s: Services, _p: SceneParams): Scene {
   function drawAchievements(ctx: CanvasRenderingContext2D): void {
     const p = ACH_PANEL;
     drawPanel(ctx, p, { radius: 26 });
-    drawText(ctx, t('ach.title'), p.x + 40, p.y + 66, { size: 44, weight: 700 });
+    drawText(ctx, t('ach.title'), p.x + 40, p.y + 78, { size: 46, weight: 700 });
     const got = s.progress.achievements;
-    drawText(ctx, t('ach.count', { n: got.length, total: ACHIEVEMENTS.length }), p.x + p.w - 40, p.y + 62, { size: 20, align: 'right', color: C.yellow });
+    drawText(ctx, t('ach.count', { n: got.length, total: ACHIEVEMENTS.length }), achBack.x - 30, p.y + 72, { size: 24, align: 'right', color: C.yellow });
     ACHIEVEMENTS.forEach((id, i) => {
       const c = achCells[i]!;
       const unlocked = got.includes(id);
@@ -347,20 +359,20 @@ export function createMenuScene(s: Services, _p: SceneParams): Scene {
       ctx.strokeStyle = unlocked ? 'rgba(255, 211, 77, 0.6)' : highContrast() ? '#888' : 'rgba(255,255,255,0.1)';
       ctx.stroke();
       ctx.restore();
-      if (unlocked) drawAchievementIcon(ctx, id, c.x + c.w / 2, c.y + 50, 64, time);
+      if (unlocked) drawAchievementIcon(ctx, id, c.x + c.w / 2, c.y + 44, 58, time);
       else {
         ctx.save();
         ctx.globalAlpha *= 0.8;
-        drawLock(ctx, c.x + c.w / 2, c.y + 50, 52);
+        drawLock(ctx, c.x + c.w / 2, c.y + 44, 48);
         ctx.restore();
       }
       const title = unlocked ? t(`ach.${id}`) : t('ach.locked');
-      applyFont(ctx, { size: 20, weight: 700 });
-      const tl = wrapText(title, c.w - 24, (x) => ctx.measureText(x).width).slice(0, 2);
-      tl.forEach((l, k) => drawText(ctx, l, c.x + c.w / 2, c.y + 112 + k * 24, { size: 20, weight: 700, align: 'center', color: unlocked ? C.ink : faintInk() }));
-      applyFont(ctx, { size: 16, weight: 500 });
-      const dl = wrapText(t(`ach.${id}.desc`), c.w - 26, (x) => ctx.measureText(x).width).slice(0, 4);
-      dl.forEach((l, k) => drawText(ctx, l, c.x + c.w / 2, c.y + 116 + tl.length * 24 + k * 21, { size: 16, weight: 500, align: 'center', color: unlocked ? dimInk() : faintInk() }));
+      applyFont(ctx, { size: 24, weight: 700 });
+      const tl = wrapText(title, c.w - 20, (x) => ctx.measureText(x).width).slice(0, 2);
+      tl.forEach((l, k) => drawText(ctx, l, c.x + c.w / 2, c.y + 104 + k * 27, { size: 24, weight: 700, align: 'center', color: unlocked ? C.ink : dimInk() }));
+      applyFont(ctx, { size: 22, weight: 500 });
+      const dl = wrapText(t(`ach.${id}.desc`), c.w - 20, (x) => ctx.measureText(x).width).slice(0, 5);
+      dl.forEach((l, k) => drawText(ctx, l, c.x + c.w / 2, c.y + 112 + tl.length * 27 + k * 25, { size: 22, weight: 500, align: 'center', color: unlocked ? dimInk() : faintInk() }));
     });
     drawButton(ctx, achBack, t('ui.back'), { focused: sub.isFocused('back'), t: time, pressed: sub.pressed('back') });
   }
@@ -368,14 +380,14 @@ export function createMenuScene(s: Services, _p: SceneParams): Scene {
   function drawRooms(ctx: CanvasRenderingContext2D): void {
     const p = roomsPanel();
     drawPanel(ctx, p, { radius: 26 });
-    drawText(ctx, t('menu.chooseRoom'), p.x + 40, p.y + 66, { size: 36, weight: 700 });
-    drawText(ctx, t(`menu.${roomsFor}`), p.x + p.w - 40, p.y + 62, { size: 22, weight: 700, color: DIFF_COLOR[roomsFor], align: 'right' });
+    drawText(ctx, t('menu.chooseRoom'), p.x + 40, p.y + 62, { size: 36, weight: 700, maxWidth: p.w - 300 });
+    drawText(ctx, t(`menu.${roomsFor}`), p.x + 40, p.y + 100, { size: 24, weight: 700, color: DIFF_COLOR[roomsFor] });
     const n = roomCount(roomsFor);
     for (let i = 0; i < n; i++) {
       const lvl = LEVELS[i];
       const name = lvl ? lvl.name[s.settings.lang] : '';
       const label = i === 0 ? `${t('menu.fromTop')} · ${name}` : t('menu.room', { n: i + 1, name });
-      drawButton(ctx, roomRect(i), label, { focused: sub.isFocused(`room${i}`), t: time, pressed: sub.pressed(`room${i}`) }, { size: 22, primary: i === n - 1, accent: DIFF_COLOR[roomsFor] });
+      drawButton(ctx, roomRect(i), label, { focused: sub.isFocused(`room${i}`), t: time, pressed: sub.pressed(`room${i}`) }, { size: 26, primary: i === n - 1, accent: DIFF_COLOR[roomsFor] });
     }
     const back = sub.items.find((x) => x.id === 'back');
     if (back) drawButton(ctx, back.rect, t('ui.back'), { focused: sub.isFocused('back'), t: time, pressed: sub.pressed('back') });

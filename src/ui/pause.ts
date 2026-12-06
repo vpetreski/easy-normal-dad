@@ -4,12 +4,13 @@ import { VIEW_H, VIEW_W } from '../contracts';
 import { easeOutBack } from '../engine/math';
 import { C, dimInk, highContrast, reducedMotion, syncTheme } from './theme';
 import { drawText } from './text';
-import { FocusNav, drawButton, drawPanel, drawToggle, type Focusable } from './widgets';
-import { drawMachineIcon } from './icons';
+import { FocusNav, drawButton, drawLangPill, drawPanel, drawToggle, hitRect, type Focusable } from './widgets';
+import { langShortcut, toggleLang } from './uiinput';
 
 export type PauseResult = 'resume' | 'restart' | 'quit' | null;
 
-const W = 500;
+const W = 560;
+const IDS = ['resume', 'restart', 'music', 'sfx', 'quit'] as const;
 
 export class PauseMenu {
   private nav: FocusNav;
@@ -31,25 +32,34 @@ export class PauseMenu {
   }
 
   private layout(): void {
-    const h = 520;
+    const h = 660;
     const x = (VIEW_W - W) / 2, y = (VIEW_H - h) / 2;
-    const bw = W - 80;
-    let yy = y + 150;
-    for (const id of ['resume', 'restart', 'music', 'sfx', 'quit']) {
-      this.rects.set(id, { x: x + 40, y: yy, w: bw, h: 56 });
-      yy += id === 'restart' || id === 'sfx' ? 76 : 66;
+    const bw = W - 72;
+    let yy = y + 136;
+    for (const id of IDS) {
+      this.rects.set(id, { x: x + 36, y: yy, w: bw, h: 84 });
+      yy += id === 'restart' || id === 'sfx' ? 100 : 92;
     }
     this.rects.set('panel', { x, y, w: W, h });
+    this.rects.set('lang', { x: x + W - 36 - 150, y: y + 30, w: 150, h: 64 });
   }
 
   private items(): Focusable[] {
-    return (['resume', 'restart', 'music', 'sfx', 'quit'] as const).map((id) => ({
+    const items: Focusable[] = IDS.map((id) => ({
       id, rect: this.rects.get(id)!, kind: id === 'music' || id === 'sfx' ? 'toggle' : 'button',
     }));
+    items.push({ id: 'lang', rect: this.rects.get('lang')!, kind: 'button' });
+    return items;
+  }
+
+  /** Tap targets in design px (?debug tests check they are finger-sized). */
+  get targets(): { id: string; x: number; y: number; w: number; h: number }[] {
+    return this.nav.items.map((x) => ({ id: x.id, ...hitRect(x.rect) }));
   }
 
   update(dt: number, input: InputFrame): PauseResult {
     this.t += dt;
+    langShortcut(this.s);
     if (input.pausePressed) {
       this.s.audio.sfx('uiBack');
       return 'resume';
@@ -60,6 +70,7 @@ export class PauseMenu {
     if (ev.type === 'activate' || ev.type === 'adjust' || ev.type === 'set') {
       const id = ev.id;
       if (id === 'resume' || id === 'restart' || id === 'quit') return ev.type === 'activate' ? id : null;
+      if (id === 'lang') toggleLang(this.s);
       if (id === 'music') {
         const m = this.s.settings.music;
         if (m > 0) this.prevMusic = m;
@@ -90,10 +101,9 @@ export class PauseMenu {
     ctx.scale(0.9 + 0.1 * k, 0.9 + 0.1 * k);
     ctx.translate(-VIEW_W / 2, -VIEW_H / 2);
     drawPanel(ctx, panel, { radius: 24 });
-    drawMachineIcon(ctx, panel.x + panel.w - 56, panel.y + 56, 54, 'asleep', this.t);
-    drawText(ctx, 'z', panel.x + panel.w - 26, panel.y + 26 - (this.t * 8) % 10, { size: 18, color: dimInk(), weight: 700 });
-    drawText(ctx, t('pause.title'), panel.x + 40, panel.y + 70, { size: 48, weight: 700, color: C.ink });
-    drawText(ctx, t('pause.line'), panel.x + 40, panel.y + 108, { size: 18, color: dimInk(), maxWidth: panel.w - 130 });
+    drawText(ctx, t('pause.title'), panel.x + 36, panel.y + 72, { size: 50, weight: 700, color: C.ink, maxWidth: panel.w - 240 });
+    drawText(ctx, t('pause.line'), panel.x + 36, panel.y + 114, { size: 22, color: dimInk(), maxWidth: panel.w - 72 });
+    drawLangPill(ctx, this.rects.get('lang')!, this.s.settings.lang, { focused: this.nav.isFocused('lang'), t: this.t });
     const st = (id: string) => ({ focused: this.nav.isFocused(id), t: this.t, pressed: this.nav.pressed(id) });
     drawButton(ctx, this.rects.get('resume')!, t('pause.resume'), st('resume'), { primary: true, accent: C.mint });
     drawButton(ctx, this.rects.get('restart')!, t('pause.restart'), st('restart'));

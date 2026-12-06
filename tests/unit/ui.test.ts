@@ -6,7 +6,8 @@ import { emptyInput } from '../../src/engine/input';
 import { hasString, registerStrings, translate } from '../../src/ui/i18n';
 import { ACHIEVEMENTS, STRINGS, TIP_COUNT } from '../../src/ui/strings';
 import { formatScore, formatTime, wrapText } from '../../src/ui/text';
-import { layoutGrid, layoutRow, nextInDirection, shade, type Focusable } from '../../src/ui/widgets';
+import { MIN_TAP, hitRect, hitTest, layoutGrid, layoutRow, nextInDirection, shade, sliderTrack, sliderValueAt, type Focusable } from '../../src/ui/widgets';
+import { langShortcut, toggleLang } from '../../src/ui/uiinput';
 import { PermissionPrompt, promptHeader } from '../../src/ui/prompt';
 import { rollScore } from '../../src/ui/hud';
 import { Terminal } from '../../src/ui/terminal';
@@ -264,3 +265,88 @@ describe('Terminal and Toasts', () => {
     expect(rollScore(1000, 0, 1 / 60)).toBe(0);
   });
 });
+
+describe('phone: tap targets, sliders, language', () => {
+  it('grows small rects to a finger-sized hit area around the same centre', () => {
+    const r = hitRect({ x: 100, y: 100, w: 40, h: 20 });
+    expect(r.w).toBe(MIN_TAP);
+    expect(r.h).toBe(MIN_TAP);
+    expect(r.x + r.w / 2).toBe(120);
+    expect(r.y + r.h / 2).toBe(110);
+    expect(hitRect({ x: 0, y: 0, w: 300, h: 120 })).toEqual({ x: 0, y: 0, w: 300, h: 120 });
+  });
+
+  it('hit-tests to the nearest centre where grown targets overlap, and skips disabled ones', () => {
+    const items = [{ rect: { x: 0, y: 0, w: 40, h: 40 } }, { rect: { x: 50, y: 0, w: 40, h: 40 } }];
+    expect(hitTest(items, { x: 30, y: 20 })).toBe(0);
+    expect(hitTest(items, { x: 60, y: 20 })).toBe(1);
+    expect(hitTest(items, { x: 500, y: 500 })).toBe(-1);
+    expect(hitTest([{ rect: items[0]!.rect, disabled: true }], { x: 20, y: 20 })).toBe(-1);
+  });
+
+  it('maps a finger position on a slider to a 5 % step, clamped', () => {
+    const r = { x: 0, y: 0, w: 800, h: 84 };
+    const tr = sliderTrack(r);
+    expect(sliderValueAt(r, tr.x - 50)).toBe(0);
+    expect(sliderValueAt(r, tr.x + tr.w + 50)).toBe(1);
+    expect(sliderValueAt(r, tr.x + tr.w * 0.5)).toBe(0.5);
+    expect(sliderValueAt(r, tr.x + tr.w * 0.33)).toBe(0.35);
+  });
+
+  it('toggles the language, saves it and clicks; L with no presses changes nothing', () => {
+    const s = fakeServices();
+    toggleLang(s);
+    expect(s.settings.lang).toBe('es');
+    expect(s.sounds).toContain('uiSelect');
+    expect(s.t('menu.dadSticker')).toBe('Papá no ha ganado.');
+    toggleLang(s);
+    expect(s.settings.lang).toBe('en');
+    expect(langShortcut(s)).toBe(false);
+    expect(s.settings.lang).toBe('en');
+  });
+
+  it('gives touch players three side-by-side answers, each finger-sized', () => {
+    const s = fakeServices();
+    s.touch.enabled = true;
+    const p = new PermissionPrompt({ action: 'Edit sock.ts', preview: ['+ a'], mode: 'answer' }, s);
+    const ctx = fakeCtx();
+    p.render(ctx);
+    const r = p.targets;
+    expect(r).toHaveLength(3);
+    for (const x of r) expect(Math.min(x.w, x.h)).toBeGreaterThanOrEqual(84);
+    expect(r[0]!.y).toBe(r[2]!.y);
+    // a tap on the third button answers No
+    expect(step(p, 1, { tap: { x: r[2]!.x + 10, y: r[2]!.y + 10 }, anyPressed: true, device: 'touch' })).toBe('no');
+  });
+});
+
+describe('Paisa Spanish', () => {
+  it('stays kid-friendly: none of the vulgar Medellín words', () => {
+    const bad = /\b(chimba|marica|gonorrea|hijueputa|malparid)/i;
+    for (const [key, v] of Object.entries(STRINGS)) expect(bad.test(v.es), key).toBe(false);
+  });
+
+  it('speaks with voseo where it addresses the player', () => {
+    expect(translate('es', 'boot.tap')).toBe("Tocá pa' empezar");
+    expect(translate('es', 'menu.normal.desc')).toBe('Como lo quiso la directora.');
+    expect(translate('es', 'title.approve')).toMatch(/Aprobás/);
+  });
+});
+
+/** Enough of a 2D context for layout code: draws nothing, measures 10 px per character. */
+function fakeCtx(): CanvasRenderingContext2D {
+  const grad = { addColorStop() {} };
+  return new Proxy({} as Record<string, unknown>, {
+    get(target, prop) {
+      if (prop in target) return target[prop as string];
+      if (prop === 'measureText') return (t: string) => ({ width: t.length * 10 });
+      if (prop === 'createLinearGradient' || prop === 'createRadialGradient') return () => grad;
+      if (prop === 'canvas') return { width: 1280, height: 720 };
+      return () => {};
+    },
+    set(target, prop, value) {
+      target[prop as string] = value;
+      return true;
+    },
+  }) as unknown as CanvasRenderingContext2D;
+}

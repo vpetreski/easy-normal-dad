@@ -9,6 +9,8 @@ import {
 } from '../ui';
 import { CelebrationParticles, drawBigSock } from '../ui/artbridge';
 import { DIFF_COLOR, dimInk, highContrast, reducedMotion } from '../ui/theme';
+import { hitRect } from '../ui/widgets';
+import { langShortcut } from '../ui/uiinput';
 
 type Phase = 'reunion' | 'results' | 'ending';
 
@@ -41,8 +43,8 @@ export function createWinScene(s: Services, p: SceneParams): Scene {
   }
   const best = newRecord ? r.time : prevBest;
 
-  const continueBtn: Rect = { x: CARD.x + CARD.w / 2 - 130, y: CARD.y + CARD.h - 82, w: 260, h: 58 };
-  const creditsBtn: Rect = { x: TERM.x + TERM.w - 300, y: TERM.y + TERM.h + 30, w: 300, h: 58 };
+  const continueBtn: Rect = { x: CARD.x + CARD.w / 2 - 140, y: CARD.y + CARD.h - 100, w: 280, h: 84 };
+  const creditsBtn: Rect = { x: TERM.x + TERM.w - 320, y: TERM.y + TERM.h + 26, w: 320, h: 84 };
 
   const toResults = () => {
     if (phase !== 'reunion') return;
@@ -60,7 +62,7 @@ export function createWinScene(s: Services, p: SceneParams): Scene {
     nav.set([], undefined);
   };
 
-  s.bridge.state = () => ({ phase, newRecord, result: r });
+  s.bridge.state = () => ({ phase, newRecord, result: r, targets: nav.items.map((x) => ({ id: x.id, ...hitRect(x.rect) })) });
 
   const pose = (variant: 'hero' | 'pair', x: number, y: number, vx: number, tt: number): SockPose => ({
     x, y, angle: variant === 'hero' ? 0 : Math.PI, vx, vy: 0, t: tt, dashing: false, hidden: false, scared: 0, caught: false, variant, happy: tt > MEET,
@@ -75,6 +77,7 @@ export function createWinScene(s: Services, p: SceneParams): Scene {
       time += dt;
       phaseT += dt;
       fx.update(dt);
+      if (langShortcut(s)) input = { ...input, anyPressed: false };
       if (out.running) {
         if (out.update(dt)) s.goto('credits');
         return;
@@ -225,7 +228,7 @@ export function createWinScene(s: Services, p: SceneParams): Scene {
       ctx.restore();
     });
     if (r.difficulty === 'dad') {
-      drawText(ctx, t('win.dadLine'), CARD.x + CARD.w / 2, CARD.y + 464, { size: 26, weight: 700, align: 'center', color: C.pink });
+      drawText(ctx, t('win.dadLine'), CARD.x + CARD.w / 2, CARD.y + 450, { size: 26, weight: 700, align: 'center', color: C.pink });
     }
     drawButton(ctx, continueBtn, t('ui.continue'), { focused: nav.isFocused('continue'), t: time, pressed: nav.pressed('continue') }, { primary: true, accent: C.pink });
     if (newRecord) drawRibbon(ctx);

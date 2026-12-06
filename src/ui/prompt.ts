@@ -5,8 +5,9 @@ import type { InputFrame, PermissionPromptSpec, Rect, Services } from '../contra
 import { VIEW_H, VIEW_W } from '../contracts';
 import { easeOutBack, easeOutCubic } from '../engine/math';
 import { C, FONT_MONO, dimInk, faintInk, highContrast, reducedMotion, syncTheme } from './theme';
-import { drawText } from './text';
-import { inRect, inflate, roundRect } from './widgets';
+import { applyFont, drawText, wrapText } from './text';
+import { hitTest, roundRect } from './widgets';
+import { drawGlyph } from './icons';
 import { clearDigits, takeDigit } from './uiinput';
 
 export type PromptResult = 'pending' | 'yes' | 'no' | 'timeout';
@@ -33,8 +34,17 @@ export class PermissionPrompt {
   private resultT = 0;
   private opened = false;
   private optionRects: Rect[] = [];
+  /** The device answering: touch gets three big side-by-side buttons, keys and pads get the classic list. */
+  device: InputFrame['device'];
 
-  constructor(readonly spec: PermissionPromptSpec, private readonly s: Services) {}
+  constructor(readonly spec: PermissionPromptSpec, private readonly s: Services) {
+    this.device = s.touch.enabled ? 'touch' : 'keyboard';
+  }
+
+  /** The answer buttons' tap targets in design px (valid after the first render). */
+  get targets(): Rect[] {
+    return this.optionRects.map((r) => ({ ...r }));
+  }
 
   get done(): boolean {
     return this.result !== 'pending';
@@ -48,6 +58,7 @@ export class PermissionPrompt {
       this.s.audio.duck(0.4, 0.6);
     }
     this.t += dt;
+    if (input.anyPressed || input.tap) this.device = input.device;
     if (this.result !== 'pending') {
       this.resultT += dt;
       return this.result;
@@ -71,7 +82,7 @@ export class PermissionPrompt {
     if (input.upPressed) this.move(-1);
     if (input.downPressed) this.move(1);
     if (input.tap) {
-      const i = this.optionRects.findIndex((r) => inRect(input.tap!, inflate(r, 6)));
+      const i = hitTest(this.optionRects.map((rect) => ({ rect })), input.tap);
       if (i >= 0) return this.pick(i);
     }
     // Y and Enter arrive together as yes+confirm in the InputFrame: both take the highlighted option (Yes by default)
@@ -108,10 +119,12 @@ export class PermissionPrompt {
     const t = this.s.t.bind(this.s);
     const { header, sub } = promptHeader(this.spec.action, t);
     const preview = this.spec.preview.slice(0, 4);
-    const fs = 18, lh = 26;
-    const w = 660;
+    const touch = this.device === 'touch';
+    const fs = touch ? 22 : 20, lh = touch ? 30 : 28;
+    const w = touch ? 980 : 720;
     const diffH = preview.length ? preview.length * lh + 20 : 0;
-    const h = 64 + (sub ? 26 : 0) + diffH + 40 + 3 * 34 + 22 + (this.spec.timeout ? 10 : 0);
+    const optionsH = touch ? 84 + 12 : 3 * 40;
+    const h = 66 + (sub ? 30 : 0) + diffH + 44 + optionsH + 22 + (this.spec.timeout ? 10 : 0);
     const appear = reducedMotion() ? Math.min(1, this.t / 0.2) : easeOutBack(Math.min(1, this.t / 0.28));
     const leave = this.result !== 'pending' ? Math.min(1, this.resultT / 0.25) : 0;
     const x = (VIEW_W - w) / 2;
@@ -135,10 +148,10 @@ export class PermissionPrompt {
     ctx.textBaseline = 'top';
     ctx.fillText('✻', x + 22, yy);
     drawText(ctx, header, x + 50, yy, { font: 'mono', size: fs + 2, weight: 700, baseline: 'top', maxWidth: w - 72 });
-    yy += 34;
+    yy += 36;
     if (sub) {
-      drawText(ctx, sub, x + 50, yy, { font: 'mono', size: 16, baseline: 'top', color: dimInk(), maxWidth: w - 72 });
-      yy += 26;
+      drawText(ctx, sub, x + 50, yy, { font: 'mono', size: fs - 2, baseline: 'top', color: dimInk(), maxWidth: w - 72 });
+      yy += 30;
     }
     if (preview.length) {
       const dr = { x: x + 22, y: yy + 4, w: w - 44, h: diffH - 6 };
@@ -155,43 +168,63 @@ export class PermissionPrompt {
           ctx.fillStyle = kind === 'add' ? C.greenBg : C.redBg;
           ctx.fillRect(dr.x + 1, ly - 2, dr.w - 2, lh);
         }
-        drawText(ctx, String(12 + i).padStart(3, ' '), dr.x + 8, ly + 1, { font: 'mono', size: 16, baseline: 'top', color: faintInk(), outline: false });
-        drawText(ctx, line, dr.x + 56, ly + 1, {
-          font: 'mono', size: 16, baseline: 'top', maxWidth: dr.w - 68, outline: false,
+        drawText(ctx, String(12 + i).padStart(3, ' '), dr.x + 8, ly + 2, { font: 'mono', size: fs - 2, baseline: 'top', color: faintInk(), outline: false });
+        drawText(ctx, line, dr.x + 64, ly + 2, {
+          font: 'mono', size: fs - 2, baseline: 'top', maxWidth: dr.w - 76, outline: false,
           color: kind === 'add' ? C.green : kind === 'del' ? C.red : dimInk(),
         });
       });
       yy += diffH;
     }
     drawText(ctx, t('prompt.question'), x + 22, yy + 10, { font: 'mono', size: fs, baseline: 'top' });
-    if (this.spec.mode === 'answer') {
-      drawText(ctx, t('prompt.keys'), x + w - 22, yy + 12, { font: 'mono', size: 16, align: 'right', baseline: 'top', color: faintInk() });
-    }
-    yy += 40;
+    if (this.spec.mode === 'answer') this.drawKeysHint(ctx, x + w - 22, yy + 22, t);
+    yy += 44;
     const labels = [t('prompt.yes'), t('prompt.always'), t('prompt.no')];
-    this.optionRects = labels.map((_, i) => ({ x: x + 14, y: yy + i * 34 - 4, w: w - 28, h: 32 }));
-    labels.forEach((label, i) => {
-      const r = this.optionRects[i]!;
-      const sel = i === this.selected;
-      const clickedNo = this.spec.mode === 'dad-says-no' && i === 2 && this.t >= DAD_CLICK;
-      if (sel) {
-        roundRect(ctx, r.x, r.y, r.w, r.h, 6);
-        ctx.fillStyle = clickedNo ? 'rgba(255, 93, 108, 0.25)' : highContrast() ? '#333' : 'rgba(124, 196, 255, 0.14)';
+    const clickedNo = this.spec.mode === 'dad-says-no' && this.t >= DAD_CLICK;
+    if (touch) {
+      const bw = (w - 44 - 2 * 12) / 3;
+      this.optionRects = labels.map((_, i) => ({ x: x + 22 + i * (bw + 12), y: yy, w: bw, h: 84 }));
+      labels.forEach((label, i) => {
+        const r = this.optionRects[i]!;
+        const sel = i === this.selected;
+        roundRect(ctx, r.x, r.y, r.w, r.h, 16);
+        ctx.fillStyle = i === 2 ? (sel && clickedNo ? 'rgba(255, 93, 108, 0.35)' : 'rgba(255, 93, 108, 0.12)') : i === 0 ? 'rgba(126, 231, 135, 0.16)' : 'rgba(124, 196, 255, 0.12)';
         ctx.fill();
-        if (highContrast()) {
-          ctx.lineWidth = 2;
-          ctx.strokeStyle = '#fff200';
-          ctx.stroke();
+        ctx.lineWidth = sel ? 3 : 2;
+        ctx.strokeStyle = sel ? (i === 2 ? C.red : C.blue) : highContrast() ? '#fff' : 'rgba(255,255,255,0.18)';
+        ctx.stroke();
+        applyFont(ctx, { size: 22, weight: 600 });
+        const lines = wrapText(`${i + 1}. ${label}`, r.w - 24, (q) => ctx.measureText(q).width).slice(0, 2);
+        lines.forEach((ln, k) => drawText(ctx, ln, r.x + r.w / 2, r.y + r.h / 2 + (k - (lines.length - 1) / 2) * 27 + 1, {
+          size: 22, weight: 600, align: 'center', baseline: 'middle', color: i === 2 ? C.red : i === 0 ? C.green : C.ink,
+        }));
+      });
+      yy += optionsH;
+    } else {
+      this.optionRects = labels.map((_, i) => ({ x: x + 14, y: yy + i * 40 - 4, w: w - 28, h: 38 }));
+      labels.forEach((label, i) => {
+        const r = this.optionRects[i]!;
+        const sel = i === this.selected;
+        if (sel) {
+          roundRect(ctx, r.x, r.y, r.w, r.h, 6);
+          ctx.fillStyle = clickedNo && i === 2 ? 'rgba(255, 93, 108, 0.25)' : highContrast() ? '#333' : 'rgba(124, 196, 255, 0.14)';
+          ctx.fill();
+          if (highContrast()) {
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = '#fff200';
+            ctx.stroke();
+          }
         }
-      }
-      const color = sel ? (i === 2 ? C.red : C.blue) : C.ink;
-      drawText(ctx, sel ? '❯' : ' ', r.x + 10, r.y + 6, { font: 'mono', size: fs, weight: 700, baseline: 'top', color });
-      drawText(ctx, `${i + 1}. ${label}`, r.x + 36, r.y + 6, { font: 'mono', size: fs, weight: sel ? 700 : 400, baseline: 'top', color });
-      if (i === 2 && this.spec.mode === 'answer') {
-        drawText(ctx, '(esc)', r.x + r.w - 12, r.y + 6, { font: 'mono', size: 16, baseline: 'top', align: 'right', color: faintInk() });
-      }
-    });
-    yy += 3 * 34 + 4;
+        const color = sel ? (i === 2 ? C.red : C.blue) : C.ink;
+        drawText(ctx, sel ? '❯' : ' ', r.x + 10, r.y + 7, { font: 'mono', size: fs, weight: 700, baseline: 'top', color });
+        drawText(ctx, `${i + 1}. ${label}`, r.x + 36, r.y + 7, { font: 'mono', size: fs, weight: sel ? 700 : 400, baseline: 'top', color });
+        if (i === 2 && this.spec.mode === 'answer') {
+          const tag = this.device === 'gamepad' ? '(B)' : '(esc)';
+          drawText(ctx, tag, r.x + r.w - 12, r.y + 8, { font: 'mono', size: 18, baseline: 'top', align: 'right', color: faintInk() });
+        }
+      });
+      yy += optionsH;
+    }
     // the timeout bar
     if (this.spec.timeout && this.spec.mode === 'answer') {
       const left = Math.max(0, 1 - this.t / this.spec.timeout);
@@ -208,11 +241,30 @@ export class PermissionPrompt {
     ctx.restore();
   }
 
+  /** "Y / N or 1 2 3" with key caps; pad face buttons on a gamepad; "Tap an answer" on touch. */
+  private drawKeysHint(ctx: CanvasRenderingContext2D, right: number, cy: number, t: Services['t']): void {
+    if (this.device === 'touch') {
+      drawText(ctx, t('prompt.keysTouch'), right, cy, { size: 20, align: 'right', baseline: 'middle', color: faintInk() });
+      return;
+    }
+    if (this.device === 'gamepad') {
+      const g = 28;
+      let x = right - 2 * (g + 60);
+      drawGlyph(ctx, 'gamepad', 'Y', 'Y', x, cy, g);
+      drawText(ctx, t('prompt.yes'), x + g + 6, cy, { size: 20, baseline: 'middle', color: faintInk() });
+      x += g + 60;
+      drawGlyph(ctx, 'gamepad', 'X', 'X', x, cy, g);
+      drawText(ctx, t('prompt.no'), x + g + 6, cy, { size: 20, baseline: 'middle', color: faintInk() });
+      return;
+    }
+    drawText(ctx, t('prompt.keys'), right, cy, { font: 'mono', size: 18, align: 'right', baseline: 'middle', color: faintInk() });
+  }
+
   private renderDad(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): void {
     const target = this.optionRects[2];
     if (!target) return;
     const from = { x: x + w + 80, y: y - 40 };
-    const to = { x: target.x + 150, y: target.y + 18 };
+    const to = { x: target.x + Math.min(150, target.w / 2), y: target.y + Math.min(20, target.h / 2) };
     const p = easeOutCubic(Math.min(1, Math.max(0, (this.t - 0.25) / (DAD_CLICK - 0.3))));
     const cx = from.x + (to.x - from.x) * p;
     const cy = from.y + (to.y - from.y) * p + (reducedMotion() ? 0 : Math.sin(p * Math.PI) * -30);

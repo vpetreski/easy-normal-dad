@@ -8,6 +8,7 @@ import {
 } from '../ui';
 import { dimInk, faintInk, reducedMotion } from '../ui/theme';
 import { initialDevice, trackDevice, type Device } from './common';
+import { langShortcut } from '../ui/uiinput';
 
 type Entry =
   | { kind: 'title'; text: string }
@@ -24,7 +25,7 @@ const SPEED = 54;
 export function createCreditsScene(s: Services, _p: SceneParams): Scene {
   const t = (k: string) => s.t(k);
   let time = 0;
-  let device: Device = initialDevice();
+  let device: Device = s.touch.enabled ? 'touch' : initialDevice();
   const out = new Outro(0.5);
   const entries = (): Entry[] => [
     { kind: 'title', text: t('credits.title') },
@@ -61,6 +62,7 @@ export function createCreditsScene(s: Services, _p: SceneParams): Scene {
     update(dt: number, input: InputFrame) {
       time += dt;
       device = trackDevice(device, input);
+      if (langShortcut(s)) input = { ...input, anyPressed: false };
       if (out.running) {
         if (out.update(dt)) s.goto('menu');
         return;
@@ -128,7 +130,7 @@ export function createCreditsScene(s: Services, _p: SceneParams): Scene {
       }
       // a pizza slice that is, for the record, not in the game
       drawPizzaSlice(ctx, 1210, 676, 34, 0.9);
-      drawText(ctx, s.t(device === 'touch' ? 'ui.tapAnywhere' : 'ui.anyKey'), VIEW_W - 24, 30, { size: 16, align: 'right', color: faintInk(), alpha: time > 2 ? 0.9 : 0 });
+      drawText(ctx, s.t(device === 'touch' ? 'ui.tapAnywhere' : device === 'gamepad' ? 'ui.anyButton' : 'ui.anyKey'), VIEW_W - 24, 36, { size: 22, align: 'right', color: faintInk(), alpha: time > 2 ? 0.9 : 0 });
       drawFade(ctx, out.progress);
       drawFade(ctx, 1 - Math.min(1, time / 0.6));
     },

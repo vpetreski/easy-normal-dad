@@ -12,11 +12,13 @@ export { Toasts } from './toasts';
 export { Terminal } from './terminal';
 export {
   FocusNav, drawButton, drawPanel, drawToggle, drawSlider, drawChoice, drawFocusRing, roundRect, layoutRow, layoutGrid,
-  nextInDirection, inRect,
+  nextInDirection, inRect, drawLangPill, hitRect, hitTest, MIN_TAP, sliderValueAt,
 } from './widgets';
+export { toggleLang, langShortcut } from './uiinput';
 export type { Focusable, NavEvent } from './widgets';
 export {
   drawSockIcon, drawMachineIcon, drawNose, drawHands, drawPizzaSlice, drawClapIcon, drawHeart, drawAchievementIcon,
+  drawGlyph,
 } from './icons';
 export { drawIris, drawFade, Outro } from './transition';
 export { drawBackdrop, drawVignette } from './backdrop';

@@ -100,8 +100,8 @@ export class Terminal {
     return this;
   }
 
-  /** "✻ Thinking…" for `seconds`, cycling labels; then it collapses to "✻ {doneLabel}". */
-  think(seconds: number, labels: string[], doneLabel: string): this {
+  /** "✻ Thinking…" for `seconds`, cycling labels; then it collapses to "✻ {doneLabel}" (or vanishes if !keep). */
+  think(seconds: number, labels: string[], doneLabel: string, keep = true): this {
     const line: TermLine = { kind: 'spinner', labels, t: 0, done: false, doneLabel };
     let started = false;
     this.steps.push((dt) => {
@@ -112,6 +112,7 @@ export class Terminal {
       line.t += dt;
       if (line.t >= seconds) {
         line.done = true;
+        if (!keep) this.lines = this.lines.filter((l) => l !== line);
         return true;
       }
       return false;

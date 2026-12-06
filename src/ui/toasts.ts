@@ -53,25 +53,25 @@ export class Toasts {
       const rm = reducedMotion();
       const alpha = rm ? Math.min(inP, 1 - outP) : Math.min(1, inP * 2) * (1 - outP);
       const slide = rm ? 0 : (1 - easeOutBack(inP)) * 440 + easeOutCubic(outP) * 440;
-      const h = a.kind === 'ach' ? 88 : 48;
+      const h = a.kind === 'ach' ? 104 : 60;
       ctx.save();
       ctx.globalAlpha = Math.max(0, alpha);
       if (a.kind === 'ach') {
-        const w = 420, x = VIEW_W - 16 - w + slide;
+        const w = 560, x = VIEW_W - 16 - w + slide;
         this.panel(ctx, x, y, w, h, C.yellow);
         ctx.save();
-        roundRect(ctx, x + 12, y + 12, 64, 64, 14);
+        roundRect(ctx, x + 14, y + 14, 76, 76, 16);
         ctx.fillStyle = 'rgba(255, 211, 77, 0.14)';
         ctx.fill();
         ctx.restore();
-        drawAchievementIcon(ctx, a.id!, x + 44, y + 44, 52, a.t);
-        drawText(ctx, a.label ?? '', x + 90, y + 26, { size: 16, weight: 600, color: C.yellow });
-        drawText(ctx, a.title, x + 90, y + 52, { size: 22, weight: 700, maxWidth: w - 104 });
-        drawText(ctx, a.line ?? '', x + 90, y + 76, { size: 16, weight: 500, color: dimInk(), maxWidth: w - 104 });
+        drawAchievementIcon(ctx, a.id!, x + 52, y + 52, 60, a.t);
+        drawText(ctx, a.label ?? '', x + 106, y + 28, { size: 18, weight: 600, color: C.yellow });
+        drawText(ctx, a.title, x + 106, y + 58, { size: 26, weight: 700, maxWidth: w - 122 });
+        drawText(ctx, a.line ?? '', x + 106, y + 88, { size: 22, weight: 500, color: dimInk(), maxWidth: w - 122 });
       } else {
-        const w = Math.min(560, measureText(ctx, a.title, { size: 18, weight: 600 }) + 40), x = VIEW_W - 16 - w + slide;
+        const w = Math.min(700, measureText(ctx, a.title, { size: 24, weight: 600 }) + 44), x = VIEW_W - 16 - w + slide;
         this.panel(ctx, x, y, w, h, C.pink);
-        drawText(ctx, a.title, x + 20, y + h / 2 + 1, { size: 18, weight: 600, baseline: 'middle', maxWidth: w - 40 });
+        drawText(ctx, a.title, x + 22, y + h / 2 + 1, { size: 24, weight: 600, baseline: 'middle', maxWidth: w - 44 });
       }
       ctx.restore();
       y += h + 10;

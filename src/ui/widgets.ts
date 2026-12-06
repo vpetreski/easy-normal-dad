@@ -5,7 +5,7 @@ import {
   C, borderWidth, dimInk, highContrast, panelBorder, panelFill, reducedMotion,
 } from './theme';
 import { drawText } from './text';
-import { mouse } from './uiinput';
+import { mouse, pointer } from './uiinput';
 
 export function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
   const rr = Math.max(0, Math.min(r, w / 2, h / 2));
@@ -21,6 +21,30 @@ export function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w
 export const inRect = (p: Vec2, r: Rect): boolean => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
 export const center = (r: Rect): Vec2 => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
 export const inflate = (r: Rect, d: number): Rect => ({ x: r.x - d, y: r.y - d, w: r.w + 2 * d, h: r.h + 2 * d });
+
+/** Smallest tap target, in design px: an iPhone in landscape shows the view at about 0.49, so 92 ≈ 45 CSS px. */
+export const MIN_TAP = 92;
+
+/** The rect grown (centred) to at least MIN_TAP in both directions: what a finger can hit. */
+export function hitRect(r: Rect, min = MIN_TAP): Rect {
+  const w = Math.max(r.w, min), h = Math.max(r.h, min);
+  return { x: r.x - (w - r.w) / 2, y: r.y - (h - r.h) / 2, w, h };
+}
+
+/** Index of the item whose tap target contains p (nearest centre wins where targets overlap), or -1. */
+export function hitTest(items: { rect: Rect; disabled?: boolean }[], p: Vec2): number {
+  let best = -1, bestD = Infinity;
+  items.forEach((it, i) => {
+    if (it.disabled || !inRect(p, hitRect(it.rect))) return;
+    const c = center(it.rect);
+    const d = inRect(p, it.rect) ? -1 : Math.hypot(p.x - c.x, p.y - c.y);
+    if (d < bestD) {
+      bestD = d;
+      best = i;
+    }
+  });
+  return best;
+}
 
 /** Lay out `n` items of width `w` with `gap` between them, centred in [x, x+total]. Returns each item's x. */
 export function layoutRow(n: number, w: number, gap: number, x: number, total: number): number[] {
@@ -129,7 +153,7 @@ export function drawButton(ctx: CanvasRenderingContext2D, r: Rect, label: string
   ctx.lineWidth = highContrast() ? 3 : 2;
   ctx.strokeStyle = st.focused ? accent : highContrast() ? '#fff' : 'rgba(255,244,230,0.18)';
   ctx.stroke();
-  const size = style.size ?? 24;
+  const size = style.size ?? 26;
   const textColor = style.primary ? C.outline : C.ink;
   let tx = rr.x + rr.w / 2;
   if (style.icon) {
@@ -150,8 +174,8 @@ export function drawButton(ctx: CanvasRenderingContext2D, r: Rect, label: string
 
 export function drawToggle(ctx: CanvasRenderingContext2D, r: Rect, label: string, on: boolean, st: WidgetState, onText = 'On', offText = 'Off'): void {
   rowBack(ctx, r, st);
-  drawText(ctx, label, r.x + 20, r.y + r.h / 2 + 1, { size: 22, baseline: 'middle', color: C.ink });
-  const sw = 64, sh = 34;
+  drawText(ctx, label, r.x + 22, r.y + r.h / 2 + 1, { size: 24, baseline: 'middle', color: C.ink });
+  const sw = 76, sh = 40;
   const sx = r.x + r.w - sw - 20, sy = r.y + (r.h - sh) / 2;
   ctx.save();
   roundRect(ctx, sx, sy, sw, sh, sh / 2);
@@ -168,18 +192,24 @@ export function drawToggle(ctx: CanvasRenderingContext2D, r: Rect, label: string
   ctx.fill();
   ctx.restore();
   drawText(ctx, on ? onText : offText, sx - 14, r.y + r.h / 2 + 1, {
-    size: 18, baseline: 'middle', align: 'right', color: on ? C.mint : dimInk(),
+    size: 22, baseline: 'middle', align: 'right', color: on ? C.mint : dimInk(),
   });
   if (st.focused) drawFocusRing(ctx, r, st.t, 14);
 }
 
 export function sliderTrack(r: Rect): Rect {
-  return { x: r.x + r.w * 0.42, y: r.y + r.h / 2 - 5, w: r.w * 0.58 - 90, h: 10 };
+  return { x: r.x + r.w * 0.42, y: r.y + r.h / 2 - 6, w: r.w * 0.58 - 100, h: 12 };
+}
+
+/** The slider value (0..1, in 5 % steps) under x. */
+export function sliderValueAt(r: Rect, x: number): number {
+  const tr = sliderTrack(r);
+  return Math.round(Math.max(0, Math.min(1, (x - tr.x) / tr.w)) * 20) / 20;
 }
 
 export function drawSlider(ctx: CanvasRenderingContext2D, r: Rect, label: string, value: number, st: WidgetState): void {
   rowBack(ctx, r, st);
-  drawText(ctx, label, r.x + 20, r.y + r.h / 2 + 1, { size: 22, baseline: 'middle' });
+  drawText(ctx, label, r.x + 22, r.y + r.h / 2 + 1, { size: 24, baseline: 'middle' });
   const tr = sliderTrack(r);
   ctx.save();
   roundRect(ctx, tr.x, tr.y, tr.w, tr.h, 5);
@@ -193,12 +223,12 @@ export function drawSlider(ctx: CanvasRenderingContext2D, r: Rect, label: string
   ctx.strokeStyle = highContrast() ? '#000' : C.pinkDeep;
   ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.arc(kx, tr.y + tr.h / 2, 13, 0, Math.PI * 2);
+  ctx.arc(kx, tr.y + tr.h / 2, 17, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
   ctx.restore();
   drawText(ctx, `${Math.round(value * 100)}%`, r.x + r.w - 20, r.y + r.h / 2 + 1, {
-    size: 20, align: 'right', baseline: 'middle', color: dimInk(), font: 'mono',
+    size: 22, align: 'right', baseline: 'middle', color: dimInk(), font: 'mono',
   });
   if (st.focused) {
     drawText(ctx, '‹', tr.x - 16, r.y + r.h / 2, { size: 26, align: 'center', baseline: 'middle', color: C.yellow });
@@ -209,14 +239,14 @@ export function drawSlider(ctx: CanvasRenderingContext2D, r: Rect, label: string
 
 /** Segmented choice ("English | Español"). Returns nothing; hit-testing uses choiceRects. */
 export function choiceRects(r: Rect, n: number): Rect[] {
-  const w = 130, gap = 8, total = n * w + (n - 1) * gap;
-  const x0 = r.x + r.w - 20 - total;
-  return Array.from({ length: n }, (_, i) => ({ x: x0 + i * (w + gap), y: r.y + 9, w, h: r.h - 18 }));
+  const w = 150, gap = 10, total = n * w + (n - 1) * gap;
+  const x0 = r.x + r.w - 16 - total;
+  return Array.from({ length: n }, (_, i) => ({ x: x0 + i * (w + gap), y: r.y + 6, w, h: r.h - 12 }));
 }
 
 export function drawChoice(ctx: CanvasRenderingContext2D, r: Rect, label: string, options: string[], index: number, st: WidgetState): void {
   rowBack(ctx, r, st);
-  drawText(ctx, label, r.x + 20, r.y + r.h / 2 + 1, { size: 22, baseline: 'middle' });
+  drawText(ctx, label, r.x + 22, r.y + r.h / 2 + 1, { size: 24, baseline: 'middle' });
   choiceRects(r, options.length).forEach((cr, i) => {
     ctx.save();
     roundRect(ctx, cr.x, cr.y, cr.w, cr.h, cr.h / 2);
@@ -227,7 +257,7 @@ export function drawChoice(ctx: CanvasRenderingContext2D, r: Rect, label: string
     ctx.stroke();
     ctx.restore();
     drawText(ctx, options[i]!, cr.x + cr.w / 2, cr.y + cr.h / 2 + 1, {
-      size: 20, align: 'center', baseline: 'middle', color: i === index ? C.outline : C.ink, weight: 600,
+      size: 22, align: 'center', baseline: 'middle', color: i === index ? C.outline : C.ink, weight: 600,
     });
   });
   if (st.focused) drawFocusRing(ctx, r, st.t, 14);
@@ -310,6 +340,8 @@ export class FocusNav {
   /** Seconds since the focus last moved (for little pop animations). */
   since = 0;
   private lastMouse = -1;
+  private drag: string | null = null;
+  private dragSerial = -1;
   private pressT = 0;
   private pressedId = '';
 
@@ -364,17 +396,27 @@ export class FocusNav {
       }
       this.lastMouse = m.serial;
     }
+    // a slider follows the finger (or the held mouse) while it stays down
+    const ptr = pointer();
+    if (this.drag) {
+      const it = this.items.find((x) => x.id === this.drag);
+      if (!ptr.down || !it) this.drag = null;
+      else if (ptr.serial !== this.dragSerial && ptr.pos && !input.tap) {
+        this.dragSerial = ptr.serial;
+        return { type: 'set', id: it.id, value: sliderValueAt(it.rect, ptr.pos.x) };
+      }
+    }
     if (input.tap) {
-      const i = this.items.findIndex((x) => !x.disabled && inRect(input.tap!, inflate(x.rect, 4)));
+      const i = hitTest(this.items, input.tap);
       if (i >= 0) {
         const it = this.items[i]!;
         this.index = i;
         this.since = 0;
         if (it.kind === 'slider') {
-          const tr = sliderTrack(it.rect);
-          const v = Math.max(0, Math.min(1, (input.tap.x - tr.x) / tr.w));
+          this.drag = it.id;
+          this.dragSerial = ptr.serial;
           this.sfx('uiMove');
-          return { type: 'set', id: it.id, value: Math.round(v * 20) / 20 };
+          return { type: 'set', id: it.id, value: sliderValueAt(it.rect, input.tap.x) };
         }
         if (it.kind === 'choice') {
           const idx = choiceRects(it.rect, it.options ?? 2).findIndex((r) => inRect(input.tap!, inflate(r, 4)));
@@ -417,4 +459,35 @@ export class FocusNav {
     this.sfx('uiSelect');
     return { type: 'activate', id };
   }
+}
+
+// ───────────────────────────────────────────── the language pill
+
+/** The EN | ES pill (tap or click toggles; L anywhere). Draws inside `r`; the tap target is hitRect(r). */
+export function drawLangPill(ctx: CanvasRenderingContext2D, r: Rect, lang: 'en' | 'es', st: WidgetState): void {
+  ctx.save();
+  ctx.fillStyle = 'rgba(0,0,0,0.4)';
+  roundRect(ctx, r.x, r.y + 4, r.w, r.h, r.h / 2);
+  ctx.fill();
+  roundRect(ctx, r.x, r.y, r.w, r.h, r.h / 2);
+  ctx.fillStyle = highContrast() ? '#000' : 'rgba(31, 26, 43, 0.95)';
+  ctx.fill();
+  ctx.lineWidth = highContrast() ? 3 : 2;
+  ctx.strokeStyle = highContrast() ? '#fff' : 'rgba(255,244,230,0.25)';
+  ctx.stroke();
+  const half = r.w / 2;
+  (['en', 'es'] as const).forEach((l, i) => {
+    const on = l === lang;
+    const x = r.x + i * half;
+    if (on) {
+      roundRect(ctx, x + 5, r.y + 5, half - 10, r.h - 10, (r.h - 10) / 2);
+      ctx.fillStyle = C.pink;
+      ctx.fill();
+    }
+    drawText(ctx, l.toUpperCase(), x + half / 2, r.y + r.h / 2 + 1, {
+      size: 24, weight: 700, align: 'center', baseline: 'middle', color: on ? C.outline : dimInk(), outline: false,
+    });
+  });
+  ctx.restore();
+  if (st.focused) drawFocusRing(ctx, r, st.t, r.h / 2);
 }
