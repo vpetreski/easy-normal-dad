@@ -1,0 +1,140 @@
+{
+  "version": 1,
+  "loudness_lufs": -16.0,
+  "true_peak_dbtp": -1.0,
+  "tracks": {
+    "title": {
+      "files": {
+        "m4a": "audio/music/title.m4a",
+        "webm": "audio/music/title.webm"
+      },
+      "bpm": 116.0,
+      "loop": true,
+      "level": false,
+      "loopStart": 0.5,
+      "loopEnd": 66.706896,
+      "bars": 32,
+      "duration": 67.206896,
+      "bytes": {
+        "m4a": 754994,
+        "webm": 603940
+      }
+    },
+    "laundry": {
+      "files": {
+        "m4a": "audio/music/laundry.m4a",
+        "webm": "audio/music/laundry.webm"
+      },
+      "bpm": 116.0,
+      "loop": true,
+      "level": true,
+      "loopStart": 0.5,
+      "loopEnd": 66.706896,
+      "bars": 32,
+      "duration": 67.206896,
+      "bytes": {
+        "m4a": 720945,
+        "webm": 622139
+      }
+    },
+    "house": {
+      "files": {
+        "m4a": "audio/music/house.m4a",
+        "webm": "audio/music/house.webm"
+      },
+      "bpm": 116.0,
+      "loop": true,
+      "level": true,
+      "loopStart": 0.5,
+      "loopEnd": 66.706896,
+      "bars": 32,
+      "duration": 67.206896,
+      "bytes": {
+        "m4a": 704090,
+        "webm": 605495
+      }
+    },
+    "office": {
+      "files": {
+        "m4a": "audio/music/office.m4a",
+        "webm": "audio/music/office.webm"
+      },
+      "bpm": 87.0,
+      "loop": true,
+      "level": true,
+      "loopStart": 0.5,
+      "loopEnd": 66.706896,
+      "bars": 24,
+      "duration": 67.206896,
+      "bytes": {
+        "m4a": 716048,
+        "webm": 596166
+      }
+    },
+    "dad": {
+      "files": {
+        "m4a": "audio/music/dad.m4a",
+        "webm": "audio/music/dad.webm"
+      },
+      "bpm": 174.0,
+      "loop": true,
+      "level": true,
+      "loopStart": 0.5,
+      "loopEnd": 55.672417,
+      "bars": 40,
+      "duration": 56.172417,
+      "bytes": {
+        "m4a": 639397,
+        "webm": 496181
+      }
+    },
+    "boss": {
+      "files": {
+        "m4a": "audio/music/boss.m4a",
+        "webm": "audio/music/boss.webm"
+      },
+      "bpm": 145.0,
+      "loop": true,
+      "level": true,
+      "loopStart": 0.5,
+      "loopEnd": 66.706896,
+      "bars": 40,
+      "duration": 67.206896,
+      "bytes": {
+        "m4a": 762584,
+        "webm": 612603
+      }
+    },
+    "victory": {
+      "files": {
+        "m4a": "audio/music/victory.m4a",
+        "webm": "audio/music/victory.webm"
+      },
+      "bpm": 116,
+      "loop": false,
+      "level": false,
+      "duration": 10.1,
+      "bytes": {
+        "m4a": 109449,
+        "webm": 97826
+      }
+    },
+    "credits": {
+      "files": {
+        "m4a": "audio/music/credits.m4a",
+        "webm": "audio/music/credits.webm"
+      },
+      "bpm": 86.9826,
+      "loop": true,
+      "level": false,
+      "loopStart": 0.5,
+      "loopEnd": 77.756833,
+      "bars": 28,
+      "duration": 78.256833,
+      "bytes": {
+        "m4a": 841475,
+        "webm": 684736
+      }
+    }
+  }
+}
