@@ -1,0 +1,53 @@
+import type { LevelDef } from '../contracts';
+import { SCREEN, WARM, AMBER, f } from './util';
+
+/** Room 4 — desks, the glowing terminal, the pizza, the head massage. */
+export const office: LevelDef = {
+  id: 'office',
+  name: { en: 'The Home Office', es: 'La oficina de papá' },
+  tagline: { en: "Dad's office. Touch nothing. Especially the pizza.", es: 'La oficina de papá: no toqués nada. Menos la pizza.' },
+  theme: 'office',
+  map: [
+    '##########################',
+    '#........#...............#',
+    '#.c......#.......c.......#',
+    '#........#...............#',
+    '#...m....#....######.....#',
+    '#........#....#....#..g..#',
+    '#S............#.z..#.....#',
+    '#.............#....#.....E',
+    '#........#....##.###.....#',
+    '#####.####...............#',
+    '#..b.....................#',
+    '#.......c.......k........#',
+    '#.............W.......c.D#',
+    '##########################',
+  ],
+  furniture: [
+    f('monitor-desk', 2, 1, 3, 1),
+    f('office-chair', 3, 2),
+    f('desk', 6, 4, 2, 1),
+    f('desk', 11, 1, 2, 1),
+    f('desk', 11, 6, 2, 1),
+    f('bookshelf', 20, 1, 3, 1),
+    f('plant', 24, 1),
+    f('bookshelf', 15, 5, 1, 1),
+    f('couch', 17, 12, 3, 1),
+    f('lamp', 1, 12),
+    f('cabinet', 6, 8, 2, 1),
+    f('rug', 15, 9, 4, 2),
+    f('door', 25, 7),
+  ],
+  lights: [
+    { x: 3.5, y: 1.9, radius: 4.5, color: SCREEN, intensity: 0.9, kind: 'monitor', flicker: 0.1 },
+    { x: 1.5, y: 12.4, radius: 4, color: WARM, intensity: 0.75, kind: 'lamp' },
+    { x: 12, y: 1.5, radius: 3.2, color: AMBER, intensity: 0.7, kind: 'lamp' },
+    { x: 17, y: 6.5, radius: 2.6, color: AMBER, intensity: 0.55, kind: 'lamp', flicker: 0.15 },
+    { x: 23.5, y: 7.5, radius: 3.5, color: WARM, intensity: 0.6, kind: 'lamp' },
+  ],
+  music: 'office',
+  darkness: { easy: 0.35, normal: 0.55, dad: 0.75 },
+  goal: 'exit',
+  machineSpeed: { easy: 0.8, normal: 1, dad: 1.35 },
+  par: 90,
+};

@@ -1,0 +1,50 @@
+import type { LevelDef } from '../contracts';
+import { AMBER, COLD, WARM, f } from './util';
+
+/** Room 1 — the tutorial: move, dash, the machine wakes up, hide in the laundry basket. */
+export const laundry: LevelDef = {
+  id: 'laundry',
+  name: { en: 'The Laundry Room', es: 'El cuarto de ropas' },
+  tagline: { en: 'Where it all began.', es: 'Donde todo empezó, pues.' },
+  theme: 'laundry',
+  map: [
+    '##########################',
+    '#........................#',
+    '#..c.....................#',
+    '#........#####...........#',
+    '#..S.....#...#......c....#',
+    '#........#.g.#...........#',
+    '#........#...#...........#',
+    '#.....c..##.##.....~~....#',
+    '#..................~~..b.E',
+    '#........................#',
+    '#...b..........W.........#',
+    '#.....................c..#',
+    '#..........m.............#',
+    '##########################',
+  ],
+  furniture: [
+    f('washer-idle', 1, 1),
+    f('dryer-idle', 2, 1),
+    f('shelf', 5, 1, 3, 1),
+    f('lamp', 14, 1),
+    f('laundry-basket', 6, 9, 2, 1),
+    f('laundry-basket', 20, 2),
+    f('ironing-board', 16, 5, 3, 1),
+    f('cabinet', 22, 12, 2, 1),
+    f('shelf', 10, 4, 1, 1),
+    f('rug', 2, 10, 4, 2),
+    f('door', 25, 8),
+  ],
+  lights: [
+    { x: 14.5, y: 1.6, radius: 5.5, color: WARM, intensity: 0.9, kind: 'lamp', flicker: 0.05 },
+    { x: 3.5, y: 1, radius: 4.5, color: COLD, intensity: 0.6, kind: 'window' },
+    { x: 11.5, y: 5.2, radius: 2.2, color: AMBER, intensity: 0.5, kind: 'lamp' },
+    { x: 23.5, y: 8.5, radius: 3.5, color: WARM, intensity: 0.7, kind: 'lamp' },
+  ],
+  music: 'laundry',
+  darkness: { easy: 0.25, normal: 0.45, dad: 0.65 },
+  goal: 'exit',
+  machineSpeed: { easy: 0.75, normal: 0.95, dad: 1.3 },
+  par: 60,
+};
