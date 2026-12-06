@@ -152,10 +152,13 @@ export class App {
     const extra = {
       simTime: () => this.simTime,
       /** Render every logged sound from sim time 0 to `seconds` and return a 48 kHz WAV as base64 chunks. */
-      renderAudio: async (seconds: number): Promise<string[]> => {
+      renderAudio: async (
+        seconds: number,
+        volumes?: { master?: number; music?: number; sfx?: number },
+      ): Promise<string[]> => {
         const buf = await renderOffline(this.services.audio.events, seconds, {
           sampleRate: 48000,
-          volumes: { master: this.settings.master, music: this.settings.music, sfx: this.settings.sfx },
+          volumes: volumes ?? { master: this.settings.master, music: this.settings.music, sfx: this.settings.sfx },
         });
         const bytes = new Uint8Array(audioBufferToWav(buf, { sampleRate: 48000 }));
         const chunks: string[] = [];
