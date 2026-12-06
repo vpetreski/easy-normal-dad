@@ -1,0 +1,266 @@
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import type { AchievementId, InputFrame, PermissionPromptSpec, Services } from '../../src/contracts';
+import { emptyInput } from '../../src/engine/input';
+import { hasString, registerStrings, translate } from '../../src/ui/i18n';
+import { ACHIEVEMENTS, STRINGS, TIP_COUNT } from '../../src/ui/strings';
+import { formatScore, formatTime, wrapText } from '../../src/ui/text';
+import { layoutGrid, layoutRow, nextInDirection, shade, type Focusable } from '../../src/ui/widgets';
+import { PermissionPrompt, promptHeader } from '../../src/ui/prompt';
+import { rollScore } from '../../src/ui/hud';
+import { Terminal } from '../../src/ui/terminal';
+import { Toasts } from '../../src/ui/toasts';
+
+const ALL_IDS: AchievementId[] = [
+  'first-pair', 'take-four', 'no-pizza', 'no-dependencies', 'lint-collector', 'ghost-sock', 'speed-sock', 'dad-won',
+  'yes-man', 'hall-of-socks',
+];
+
+describe('i18n strings table', () => {
+  it('has English and Spanish for every key, never empty', () => {
+    for (const [key, v] of Object.entries(STRINGS)) {
+      expect(v.en, `${key}.en`).toBeTruthy();
+      expect(v.es, `${key}.es`).toBeTruthy();
+      expect(v.en.trim(), key).toBe(v.en);
+    }
+  });
+
+  it('keeps the {vars} the same in both languages', () => {
+    const vars = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
+    for (const [key, v] of Object.entries(STRINGS)) expect(vars(v.es), key).toEqual(vars(v.en));
+  });
+
+  it('substitutes variables and falls back to English, then the key', () => {
+    expect(translate('en', 'menu.best', { time: '1:02.3' })).toBe('Best: 1:02.3');
+    expect(translate('es', 'menu.best', { time: '1:02.3' })).toBe('Récord: 1:02.3');
+    expect(translate('es', 'hud.scene', { n: 3 })).toBe('ESCENA 3');
+    registerStrings({ 'test.onlyEn': { en: 'Only English', es: '' } });
+    expect(translate('es', 'test.onlyEn')).toBe('Only English');
+    expect(translate('en', 'no.such.key')).toBe('no.such.key');
+  });
+
+  it('names and describes every achievement in both languages', () => {
+    expect([...ACHIEVEMENTS].sort()).toEqual([...ALL_IDS].sort());
+    for (const id of ALL_IDS) {
+      for (const key of [`ach.${id}`, `ach.${id}.desc`]) {
+        expect(hasString(key), key).toBe(true);
+        expect(translate('en', key)).not.toBe(translate('en', 'no.such'));
+        expect(translate('es', key)).toBeTruthy();
+      }
+    }
+  });
+
+  it('has every loading tip', () => {
+    for (let i = 1; i <= TIP_COUNT; i++) expect(hasString(`tip.${i}`), `tip.${i}`).toBe(true);
+    expect(TIP_COUNT).toBeGreaterThanOrEqual(12);
+  });
+
+  it('defines every literal key the UI and the scenes ask for', () => {
+    const files: string[] = [];
+    for (const dir of ['src/ui', 'src/scenes']) {
+      for (const f of readdirSync(dir)) if (f.endsWith('.ts')) files.push(join(dir, f));
+    }
+    const missing: string[] = [];
+    for (const f of files) {
+      const src = readFileSync(f, 'utf8');
+      for (const m of src.matchAll(/\bt\(\s*'([a-z][\w.-]*)'/g)) if (!hasString(m[1]!)) missing.push(`${f}: ${m[1]}`);
+    }
+    expect(missing).toEqual([]);
+  });
+
+  it('uses the exact difficulty lines and the ending reply', () => {
+    expect(translate('en', 'menu.dad.desc')).toBe('The machine is faster. The sock is behind the radiator.');
+    expect(translate('en', 'menu.dadSticker')).toBe('Dad has not won.');
+    expect(translate('en', 'menu.dadSticker.won')).toBe('Dad won once. Nobody believes him.');
+    expect(translate('en', 'win.endingReply')).toMatch(/No dependencies\.$/);
+    expect(translate('en', 'title.tooLate')).toBe('Too late. The kids already pressed yes.');
+  });
+});
+
+describe('text helpers', () => {
+  const mono = (s: string) => s.length * 10; // 10 px per character
+
+  it('wraps on word boundaries within the width', () => {
+    const lines = wrapText('the quick brown fox jumps over the lazy dog', 100, mono);
+    expect(lines).toEqual(['the quick', 'brown fox', 'jumps over', 'the lazy', 'dog']);
+    for (const l of lines) expect(mono(l)).toBeLessThanOrEqual(100);
+  });
+
+  it('keeps explicit newlines and empty lines', () => {
+    expect(wrapText('one\n\ntwo', 100, mono)).toEqual(['one', '', 'two']);
+  });
+
+  it('hard-splits a word wider than the line', () => {
+    expect(wrapText('abcdefghijkl', 50, mono)).toEqual(['abcde', 'fghij', 'kl']);
+  });
+
+  it('formats times and scores', () => {
+    expect(formatTime(65.34)).toBe('1:05.3');
+    expect(formatTime(0)).toBe('0:00.0');
+    expect(formatTime(null)).toBe('—');
+    expect(formatTime(Number.NaN)).toBe('—');
+    expect(formatScore(1234567)).toBe('1 234 567');
+    expect(formatScore(-5)).toBe('0');
+  });
+});
+
+describe('layout helpers', () => {
+  it('centres a row', () => {
+    expect(layoutRow(3, 100, 20, 0, 400)).toEqual([30, 150, 270]);
+  });
+
+  it('lays out a centred grid, last row centred too', () => {
+    const cells = layoutGrid(5, 3, 100, 50, 10, { x: 0, y: 0, w: 400, h: 200 });
+    expect(cells).toHaveLength(5);
+    expect(cells[0]).toEqual({ x: 40, y: 45, w: 100, h: 50 });
+    expect(cells[3]!.y).toBe(105);
+    expect(cells[3]!.x).toBe(95);
+  });
+
+  it('navigates spatially between cards and buttons', () => {
+    const items: Focusable[] = [
+      { id: 'a', kind: 'card', rect: { x: 0, y: 0, w: 100, h: 100 } },
+      { id: 'b', kind: 'card', rect: { x: 150, y: 0, w: 100, h: 100 } },
+      { id: 'c', kind: 'card', rect: { x: 300, y: 0, w: 100, h: 100 } },
+      { id: 'd', kind: 'button', rect: { x: 140, y: 200, w: 120, h: 40 } },
+    ];
+    expect(nextInDirection(items, 0, 'right')).toBe(1);
+    expect(nextInDirection(items, 1, 'down')).toBe(3);
+    expect(nextInDirection(items, 3, 'up')).toBe(1);
+    expect(nextInDirection(items, 2, 'right')).toBe(2); // nothing further right
+    expect(nextInDirection(items, 0, 'up')).toBe(0);
+  });
+
+  it('shades colours', () => {
+    expect(shade('#808080', 0)).toBe('#808080');
+    expect(shade('#ffffff', -0.5)).toBe('#808080');
+  });
+});
+
+// ── widgets with a fake Services (no canvas needed for their logic)
+
+function fakeServices(): Services & { sounds: string[] } {
+  const sounds: string[] = [];
+  const settings = { lang: 'en' as const, master: 1, music: 0.7, sfx: 0.9, reducedMotion: false, highContrast: false, lastDifficulty: 'normal' as const };
+  return {
+    sounds,
+    audio: {
+      sfx: (id: string) => sounds.push(id), duck: () => {}, playMusic: () => {}, unlock: async () => {}, unlocked: true,
+      stopMusic: () => {}, setTension: () => {}, loop: () => ({ setVolume() {}, setRate() {}, stop() {} }), scream: () => {},
+      setVolumes: () => {}, suspend: () => {}, resume: () => {}, events: [],
+    },
+    settings,
+    saveSettings: (n) => Object.assign(settings, n),
+    progress: { best: { easy: null, normal: null, dad: null }, unlocked: { easy: 0, normal: 0, dad: 0 }, achievements: [], dadWins: 0, runs: 0 },
+    saveProgress: () => {},
+    t: (k, v) => translate(settings.lang, k, v),
+    goto: () => {},
+    now: () => 0,
+    debug: true,
+    unlock: () => {},
+    touch: { enabled: false, stick: null, dashDown: false, dashCenter: { x: 0, y: 0 }, dashRadius: 1, pauseCenter: { x: 0, y: 0 }, pauseRadius: 1 },
+    bridge: {},
+  } as Services & { sounds: string[] };
+}
+
+const step = (p: PermissionPrompt, frames: number, input: Partial<InputFrame> = {}) => {
+  let r = p.update(1 / 60, { ...emptyInput(), ...input });
+  for (let i = 1; i < frames; i++) r = p.update(1 / 60, emptyInput());
+  return r;
+};
+
+describe('PermissionPrompt', () => {
+  const spec = (over: Partial<PermissionPromptSpec> = {}): PermissionPromptSpec => ({ action: 'Edit sock.ts', preview: ['+ a'], mode: 'answer', ...over });
+
+  it('builds the header from the action', () => {
+    const s = fakeServices();
+    expect(promptHeader('Edit src/game/pizza.ts — add pizza to the game', s.t)).toEqual({ header: 'Claude wants to edit src/game/pizza.ts', sub: 'add pizza to the game' });
+    expect(promptHeader('Run npm install socks?', s.t).header).toBe('Claude wants to run npm install socks');
+    expect(promptHeader('Allow washer.ts to go faster?', s.t).header).toBe('Allow washer.ts to go faster?');
+  });
+
+  it('waits for an answer, plays the prompt sound once, answers yes and no', () => {
+    const s = fakeServices();
+    const p = new PermissionPrompt(spec(), s);
+    expect(step(p, 30)).toBe('pending');
+    expect(s.sounds.filter((x) => x === 'prompt')).toHaveLength(1);
+    expect(p.update(1 / 60, { ...emptyInput(), yesPressed: true, confirmPressed: true })).toBe('yes');
+    expect(s.sounds).toContain('promptYes');
+    expect(p.update(1 / 60, emptyInput())).toBe('yes'); // stays answered
+    const q = new PermissionPrompt(spec(), s);
+    expect(q.update(1 / 60, { ...emptyInput(), noPressed: true })).toBe('no');
+    expect(s.sounds).toContain('promptNo');
+  });
+
+  it('moves the highlight with the arrows and Enter picks it', () => {
+    const s = fakeServices();
+    const p = new PermissionPrompt(spec(), s);
+    p.update(1 / 60, { ...emptyInput(), downPressed: true });
+    expect(p.selected).toBe(1);
+    expect(p.update(1 / 60, { ...emptyInput(), confirmPressed: true, yesPressed: true })).toBe('yes');
+    expect(p.dontAskAgain).toBe(true);
+  });
+
+  it('times out with a timeout', () => {
+    const p = new PermissionPrompt(spec({ timeout: 1 }), fakeServices());
+    expect(step(p, 50)).toBe('pending');
+    expect(step(p, 20)).toBe('timeout');
+  });
+
+  it("presses No for you in 'dad-says-no' after about two seconds, ignoring the player", () => {
+    const s = fakeServices();
+    const p = new PermissionPrompt(spec({ mode: 'dad-says-no' }), s);
+    expect(p.update(1 / 60, { ...emptyInput(), yesPressed: true, confirmPressed: true })).toBe('pending');
+    expect(step(p, 100)).toBe('pending');
+    expect(p.selected).toBe(2);
+    expect(s.sounds).toContain('promptNo');
+    expect(step(p, 30)).toBe('no');
+  });
+});
+
+describe('Terminal and Toasts', () => {
+  it('types a prompt with one typing sound per non-space character, then shows the plan', () => {
+    const s = fakeServices();
+    const term = new Terminal(s).type('ab c').think(0.5, ['Thinking…'], 'Thought for 1s').box('Plan').item('One HTML file').strike(0, 'a few files');
+    for (let i = 0; i < 600 && !term.idle; i++) term.update(1 / 60);
+    expect(term.idle).toBe(true);
+    expect(s.sounds.filter((x) => x === 'typing').length).toBe(3 + 'afewfiles'.length);
+    const box = term.lines.find((l) => l.kind === 'box');
+    expect(box && box.kind === 'box' && box.items[0]!.strike).toBe(1);
+    const spinner = term.lines.find((l) => l.kind === 'spinner');
+    expect(spinner && spinner.kind === 'spinner' && spinner.done).toBe(true);
+  });
+
+  it('finish() completes a script silently', () => {
+    const s = fakeServices();
+    const term = new Terminal(s).type('hello world').say('reply').ask('Approve plan? (y/n)');
+    term.finish();
+    expect(term.idle).toBe(true);
+    expect(s.sounds).toEqual([]);
+    expect(term.lines.map((l) => l.kind)).toEqual(['input', 'out', 'ask']);
+  });
+
+  it('queues toasts, three at a time, and expires them', () => {
+    const s = fakeServices();
+    const t = new Toasts();
+    t.achievement('no-pizza', s);
+    t.push('one');
+    t.push('two');
+    t.push('three');
+    t.update(0.01);
+    expect(t.count).toBe(4);
+    for (let i = 0; i < 600; i++) t.update(1 / 60);
+    expect(t.count).toBe(0);
+  });
+
+  it('rolls the score up and snaps down', () => {
+    let shown = 0;
+    for (let i = 0; i < 30; i++) shown = rollScore(shown, 1000, 1 / 60);
+    expect(shown).toBeGreaterThan(300);
+    expect(shown).toBeLessThanOrEqual(1000);
+    for (let i = 0; i < 300; i++) shown = rollScore(shown, 1000, 1 / 60);
+    expect(shown).toBe(1000);
+    expect(rollScore(1000, 0, 1 / 60)).toBe(0);
+  });
+});
