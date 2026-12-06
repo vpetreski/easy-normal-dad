@@ -1,0 +1,52 @@
+import type { LevelDef } from '../contracts';
+import { COLD, WARM, f } from './util';
+
+/** Room 2 — a long dark corridor, puddles, and Lorena's phone torch sweeping like a lighthouse. */
+export const hallway: LevelDef = {
+  id: 'hallway',
+  name: { en: 'The Hallway', es: 'El corredor' },
+  tagline: { en: 'Long. Dark. Slightly damp.', es: 'Largo, oscuro y medio húmedo.' },
+  theme: 'hallway',
+  map: [
+    '##########################',
+    '#S.....c......~~......c..#',
+    '#...........W..........b.#',
+    '#...b.....~~......x......#',
+    '#####.###############....#',
+    '#...#.#......c.....##....#',
+    'E.c.#.#.k..........##..g.#',
+    '#...#.#............##....#',
+    '#.....#..c.....m...##....#',
+    '#####.#######..######....#',
+    '#..............~~........#',
+    '#.....x........~~...c....#',
+    '#........c..............D#',
+    '##########################',
+  ],
+  furniture: [
+    f('shoe-rack', 8, 1, 3, 1),
+    f('laundry-basket', 17, 1),
+    f('laundry-basket', 24, 5),
+    f('couch', 8, 7, 3, 1),
+    f('lamp', 16, 5),
+    f('bookshelf', 10, 5, 2, 1),
+    f('plant', 1, 12),
+    f('shoe-rack', 11, 12, 3, 1),
+    f('cabinet', 21, 12, 2, 1),
+    f('laundry-basket', 19, 10),
+    f('rug', 2, 10, 3, 2),
+    f('door', 0, 6),
+  ],
+  lights: [
+    { x: 23.5, y: 2, radius: 11, color: COLD, intensity: 0.95, kind: 'torch', angle: Math.PI, spread: 0.55 },
+    { x: 16.5, y: 5.6, radius: 4, color: WARM, intensity: 0.8, kind: 'lamp', flicker: 0.08 },
+    { x: 1.5, y: 6.5, radius: 3, color: WARM, intensity: 0.7, kind: 'lamp' },
+    { x: 2, y: 11.5, radius: 3, color: WARM, intensity: 0.5, kind: 'lamp' },
+    { x: 22.5, y: 9, radius: 3, color: COLD, intensity: 0.4, kind: 'window' },
+  ],
+  music: 'house',
+  darkness: { easy: 0.35, normal: 0.55, dad: 0.78 },
+  goal: 'exit',
+  machineSpeed: { easy: 0.8, normal: 1, dad: 1.35 },
+  par: 75,
+};

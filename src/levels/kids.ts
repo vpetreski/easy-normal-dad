@@ -1,0 +1,50 @@
+import type { LevelDef } from '../contracts';
+import { AMBER, COLD, WARM, f } from './util';
+
+/** Room 3 — plastic bricks on the floor, beds to hide under, the toy box and the duvet recording booth. */
+export const kids: LevelDef = {
+  id: 'kids',
+  name: { en: "The Kids' Room", es: 'El cuarto de los niños' },
+  tagline: { en: 'Mind the bricks.', es: 'Ojo con los fichos.' },
+  theme: 'kids',
+  map: [
+    '##########################',
+    '#...........#............#',
+    '#.c.........#.....c......#',
+    '#...........#..........g.#',
+    '#...x...k...#.....x......#',
+    '#.......................b#',
+    '#S.....x.......c.........#',
+    '#.........x..............#',
+    '#...........####.x..######',
+    '#..b........#............#',
+    '#......x....#......x..c..#',
+    '#....c......#.....W......#',
+    '#.......m...#..........D.#',
+    '#############E############',
+  ],
+  furniture: [
+    f('bed', 2, 1, 2, 3),
+    f('bed', 14, 1, 2, 3),
+    f('lamp', 10, 1),
+    f('bookshelf', 21, 1, 2, 1),
+    f('toy-box', 8, 9, 2, 1),
+    f('desk', 1, 8, 2, 1),
+    f('duvet-booth', 15, 10, 2, 2),
+    f('plant', 11, 12),
+    f('lamp', 24, 9),
+    f('rug', 4, 5, 4, 3),
+    f('door', 13, 13),
+  ],
+  lights: [
+    { x: 10.5, y: 1.6, radius: 4.5, color: WARM, intensity: 0.85, kind: 'lamp', flicker: 0.04 },
+    { x: 18, y: 1, radius: 5, color: COLD, intensity: 0.6, kind: 'window' },
+    { x: 24.5, y: 9.6, radius: 4, color: AMBER, intensity: 0.75, kind: 'lamp' },
+    { x: 16, y: 11, radius: 2.4, color: COLD, intensity: 0.55, kind: 'torch', angle: -Math.PI / 2, spread: 1.4 },
+  ],
+  music: 'house',
+  darkness: { easy: 0.3, normal: 0.5, dad: 0.72 },
+  goal: 'exit',
+  machineSpeed: { easy: 0.8, normal: 1, dad: 1.35 },
+  par: 80,
+};
