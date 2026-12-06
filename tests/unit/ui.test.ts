@@ -12,6 +12,8 @@ import { PermissionPrompt, promptHeader } from '../../src/ui/prompt';
 import { rollScore } from '../../src/ui/hud';
 import { Terminal } from '../../src/ui/terminal';
 import { Toasts } from '../../src/ui/toasts';
+import { GAME_STRINGS } from '../../src/game/strings';
+import { LEVELS } from '../../src/levels';
 
 const ALL_IDS: AchievementId[] = [
   'first-pair', 'take-four', 'no-pizza', 'no-dependencies', 'lint-collector', 'ghost-sock', 'speed-sock', 'dad-won',
@@ -373,6 +375,27 @@ describe('Paisa Spanish', () => {
   it('stays kid-friendly: none of the vulgar Medellín words', () => {
     const bad = /\b(chimba|marica|gonorrea|hijueputa|malparid)/i;
     for (const [key, v] of Object.entries(STRINGS)) expect(bad.test(v.es), key).toBe(false);
+  });
+
+  it('avoids Colombian slang that reads wrong ("mota") and keeps "¡Ave María!" to one spot', () => {
+    const all = [...Object.values(STRINGS), ...Object.values(GAME_STRINGS)].map((v) => v.es);
+    expect(all.filter((x) => /\bmotas?\b/i.test(x))).toEqual([]);
+    expect(all.filter((x) => /ave maría/i.test(x))).toHaveLength(1);
+    expect(GAME_STRINGS['game.prompt.dryer.preview1'].es).toBe("+ import { pelusa } from 'bolsillos';");
+  });
+
+  it('names rooms the same way in the level and in the achievement', () => {
+    const laundry = LEVELS.find((l) => l.id === 'laundry')!;
+    expect(laundry.name.es).toBe('La zona de ropas');
+    expect(translate('es', 'ach.first-pair.desc')).toContain(laundry.name.es.replace(/^La /, 'la '));
+  });
+
+  it('matches the prompt header pattern for run commands in both languages', () => {
+    for (const lang of ['en', 'es'] as const) {
+      const action = GAME_STRINGS['game.prompt.npm.action'][lang];
+      const header = promptHeader(action, (k, v) => translate(lang, k, v)).header;
+      expect(header).toBe(translate(lang, 'prompt.run', { cmd: 'npm install socks' }));
+    }
   });
 
   it('speaks with voseo where it addresses the player', () => {
