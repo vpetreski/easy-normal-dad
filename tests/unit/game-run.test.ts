@@ -124,6 +124,40 @@ describe('takes', () => {
     }
   });
 
+  it('restart only while the room is being played: never after a clear, a wrap or a Dad loss', () => {
+    // Dad: caught on take 4 → wrap → lost; a restart in any of these must not escape the loss
+    const dad = new Run({ levels: [safe()], difficulty: 'dad' });
+    toPlay(dad);
+    expect(dad.canRestart).toBe(true);
+    for (let c = 0; c < 4; c++) {
+      toPlay(dad);
+      dad.requestCatch();
+      dad.step(STEP, input());
+      expect(dad.phase).toBe('caught');
+      expect(dad.canRestart).toBe(c < 3); // the last catch has no takes left
+      play(dad, PHASE.caught + 0.05);
+    }
+    expect(dad.phase).toBe('wrap');
+    expect(dad.canRestart).toBe(false);
+    dad.restartRoom();
+    expect(dad.phase).toBe('wrap');
+    play(dad, PHASE.wrap + 0.05);
+    expect(dad.phase).toBe('lost');
+    dad.restartRoom();
+    expect(dad.phase).toBe('lost');
+    // a cleared room: restart would count the room twice
+    const run = new Run({ levels: [safe(), safe()], difficulty: 'normal' });
+    toPlay(run);
+    run.requestWin();
+    run.step(STEP, input());
+    expect(run.phase).toBe('clear');
+    const takesUsed = run.takesUsed;
+    run.restartRoom();
+    expect(run.phase).toBe('clear');
+    expect(run.takesUsed).toBe(takesUsed);
+    expect(run.rooms).toHaveLength(1);
+  });
+
   it('winning on take 4 unlocks take-four', () => {
     const run = new Run({ levels: [safe()], difficulty: 'normal' });
     for (let c = 0; c < 3; c++) {

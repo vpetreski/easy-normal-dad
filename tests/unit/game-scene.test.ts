@@ -91,3 +91,27 @@ describe('GameScene audio loops', () => {
     expect(s.loopsLive).toBeGreaterThan(0);
   });
 });
+
+describe('GameScene pause menu', () => {
+  const pauseIds = (s: Services) => (s.bridge.state!() as { pauseTargets: string[] }).pauseTargets;
+  const pause = (s: Services) => (s.bridge as { pause?: () => void }).pause!();
+
+  it('offers Restart while playing, only Resume and Quit once the room is cleared', () => {
+    const { s, step, until } = start({ difficulty: 'normal', levelIndex: 0 });
+    until('play');
+    pause(s);
+    step();
+    expect(state(s).paused).toBe(true);
+    expect(pauseIds(s)).toContain('restart');
+    step(1, { ...emptyInput(), pausePressed: true });
+    expect(state(s).paused).toBe(false);
+    s.bridge.win!();
+    step();
+    expect(state(s).runPhase).toBe('clear');
+    pause(s);
+    step();
+    expect(state(s).paused).toBe(true);
+    expect(pauseIds(s)).not.toContain('restart');
+    expect(pauseIds(s)).toEqual(expect.arrayContaining(['resume', 'quit']));
+  });
+});

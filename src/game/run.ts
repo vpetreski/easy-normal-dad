@@ -122,9 +122,18 @@ export class Run {
     if (this.phase === 'play') this.room.forceCatch();
   }
 
+  /**
+   * Restart is allowed only while the room is still being played: intro, play, clapper, or caught with takes left.
+   * A cleared, wrapped or lost room (or a catch on the last take) would double-count or escape a Dad loss.
+   */
+  get canRestart(): boolean {
+    const p = this.phase;
+    return p === 'intro' || p === 'play' || p === 'clapper' || (p === 'caught' && this.take < TAKES);
+  }
+
   /** Pause-menu restart: the current room from take 1 (items already found stay found, like between takes). */
   restartRoom(): void {
-    if (this.phase === 'done' || this.phase === 'reunion') return;
+    if (!this.canRestart) return;
     this.bankTake();
     this.take = 1;
     this.roomTime = 0;

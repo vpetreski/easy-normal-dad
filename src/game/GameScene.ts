@@ -284,7 +284,8 @@ export function createGameScene(s: Services, p: SceneParams): Scene {
     // pause when the tab is hidden (visibilitychange), when the phone turns to portrait, or when the app asks
     const portrait = typeof document !== 'undefined' && document.body?.dataset.portrait === '1';
     const hidden = typeof document !== 'undefined' && document.hidden;
-    if ((pauseRequested || portrait || hidden) && !paused && run.phase !== 'done') paused = new PauseMenu(s);
+    // auto-pause can land in any phase: Restart is offered only where the run allows it (Resume/Quit otherwise)
+    if ((pauseRequested || portrait || hidden) && !paused && run.phase !== 'done') paused = new PauseMenu(s, { restart: run.canRestart });
     pauseRequested = false;
     if (paused) {
       const r = paused.update(dt, input);
@@ -302,7 +303,7 @@ export function createGameScene(s: Services, p: SceneParams): Scene {
       return;
     }
     if (run.phase === 'play' && (input.pausePressed || (input.backPressed && !room().prompt))) {
-      paused = new PauseMenu(s);
+      paused = new PauseMenu(s, { restart: run.canRestart });
       s.audio.sfx('uiBack');
       return;
     }
@@ -626,6 +627,7 @@ export function createGameScene(s: Services, p: SceneParams): Scene {
       runPhase: run.phase,
       phaseT: Math.round(run.phaseT * 1000) / 1000,
       paused: !!paused,
+      pauseTargets: paused ? paused.targets.map((x) => x.id) : [],
       difficulty,
       seed,
       autopilot: bot?.mode ?? null,
