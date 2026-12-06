@@ -1,7 +1,6 @@
-// Where the UI meets src/art. The art module (feat/art) will add icon helpers next to `art`; until then the UI
-// draws its own fallbacks (src/ui/icons.ts) and big socks from the fallback icon.
-// TODO(integrate): once feat/art lands, prefer art.drawSockIcon / drawMachineIcon / drawNose / drawHands /
-// drawPizzaSlice in src/ui/icons.ts, and drop the placeholder detection below.
+// Where the UI meets src/art for the cinematics: big socks from art.drawSock and celebration particles from
+// art.createParticles(). If an art build without the icon extras is ever used (the scaffold placeholder), the UI
+// falls back to its own sock icon and simple confetti so the scenes never go blank.
 import type { Particles, SockPose } from '../contracts';
 import * as artModule from '../art';
 import { drawSockIcon } from './icons';
