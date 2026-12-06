@@ -42,7 +42,6 @@ export function createAudio(): AudioApi {
   let ctx: AudioContext | null = null;
   let engine: Engine | null = null;
   let unlocked = false;
-  let resuming: Promise<void> | null = null;
   let wanted: MusicId | null = null;
   let wantedFade = 1.2;
   let tension = 0;
@@ -110,13 +109,24 @@ export function createAudio(): AudioApi {
 
   const api: AudioApi = {
     unlock(): Promise<void> {
+      // Everything that needs the user gesture runs synchronously, before any await: create the context, resume()
+      // it and start a one-sample silent buffer. iOS Safari only unlocks output inside the gesture handler, so every
+      // call (the app calls this on each gesture until `unlocked`) asks again; an earlier resume() made outside a
+      // gesture (from the frame loop) may never settle and must not stop this one.
       const c = ensureContext();
       if (!c) {
         unlocked = true; // no Web Audio here: stay silent, never throw
         return Promise.resolve();
       }
+      let resumed: Promise<void> | undefined;
+      if (c.state !== 'running') {
+        try {
+          resumed = c.resume();
+        } catch {
+          resumed = undefined;
+        }
+      }
       try {
-        // iOS: a one-sample silent buffer started inside the gesture unlocks output
         const b = c.createBuffer(1, 1, 22050);
         const s = c.createBufferSource();
         s.buffer = b;
@@ -125,19 +135,17 @@ export function createAudio(): AudioApi {
       } catch {
         // ignore
       }
-      if (unlocked && c.state === 'running') return Promise.resolve();
-      if (!resuming) {
-        resuming = Promise.resolve(c.state === 'running' ? undefined : c.resume())
-          .catch(() => {})
-          .then(() => {
-            resuming = null;
-            if (c.state === 'running' && !unlocked) {
-              unlocked = true;
-              startWanted();
-            }
-          });
+      const settle = () => {
+        if (c.state === 'running' && !unlocked) {
+          unlocked = true;
+          startWanted();
+        }
+      };
+      if (c.state === 'running') {
+        settle();
+        return Promise.resolve();
       }
-      return resuming;
+      return Promise.resolve(resumed).catch(() => {}).then(settle);
     },
     get unlocked() {
       return unlocked;
