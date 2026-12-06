@@ -5,7 +5,7 @@ import { AMBER, COLD, WARM, f } from './util';
 export const kids: LevelDef = {
   id: 'kids',
   name: { en: "The Kids' Room", es: 'El cuarto de los niños' },
-  tagline: { en: 'Mind the bricks.', es: 'Ojo con los fichos.' },
+  tagline: { en: 'Mind the bricks.', es: 'Ojo con los bloquecitos.' },
   theme: 'kids',
   map: [
     '##########################',

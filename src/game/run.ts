@@ -56,6 +56,8 @@ export class Run {
   private roomSeen = false;
   private winRequested = false;
   private carried = new Set<number>();
+  /** Events raised between steps (a pause-menu restart) are delivered with the next step. */
+  private pending: GameEvent[] = [];
 
   constructor(o: RunOptions) {
     this.levels = o.levels;
@@ -122,10 +124,21 @@ export class Run {
     if (this.phase === 'play') this.room.forceCatch();
   }
 
+  /**
+   * Restart is allowed only while the room is still being played: intro, play, clapper, or caught with takes left.
+   * A cleared, wrapped or lost room (or a catch on the last take) would double-count or escape a Dad loss.
+   */
+  get canRestart(): boolean {
+    const p = this.phase;
+    return p === 'intro' || p === 'play' || p === 'clapper' || (p === 'caught' && this.take < TAKES);
+  }
+
   /** Pause-menu restart: the current room from take 1 (items already found stay found, like between takes). */
   restartRoom(): void {
-    if (this.phase === 'done' || this.phase === 'reunion') return;
+    if (!this.canRestart) return;
+    const before = this.events.length;
     this.bankTake();
+    this.pending.push(...this.events.splice(before));
     this.take = 1;
     this.roomTime = 0;
     this.roomSeen = false;
@@ -143,10 +156,13 @@ export class Run {
     this.room.promptsTotal = 0;
     this.roomSeen ||= this.room.seen;
     this.carried = this.room.takenSet();
+    // checked whenever prompts are banked: a clear, a catch (so also a Dad loss) or a restart
+    if (this.promptsAnswered >= 10) this.unlock('yes-man');
   }
 
   step(dt: number, input: InputFrame): void {
-    this.events = [];
+    this.events = this.pending;
+    this.pending = [];
     this.snapped = false;
     if (this.winRequested && this.phase !== 'clear' && this.phase !== 'reunion' && this.phase !== 'done' && this.phase !== 'lost') {
       this.winRequested = false;
@@ -254,7 +270,6 @@ export class Run {
     if (this.take === TAKES) this.unlock('take-four');
     if (r.itemsTotal > 0 && r.itemsFound === r.itemsTotal) this.unlock('lint-collector');
     if (!this.roomSeen) this.unlock('ghost-sock');
-    if (this.promptsAnswered >= 10) this.unlock('yes-man');
     this.events.push({ type: 'sfx', id: this.isFinalLevel ? 'reunion' : 'levelClear' });
     if (this.isFinalLevel) {
       this.events.push({ type: 'particles', kind: 'confetti', x: r.sock.x, y: r.sock.y, count: 80, speed: 260 });
@@ -278,6 +293,7 @@ export class Run {
       itemsTotal: this.rooms.reduce((a, r) => a + r.itemsTotal, 0),
       promptsAnswered: this.promptsAnswered,
       completed: this.rooms.some((r) => r.levelIndex === this.levels.length - 1),
+      fullRun: this.startLevel === 0,
     };
   }
 }
@@ -289,19 +305,26 @@ export function progressAfterClear(p: Progress, d: Difficulty, levelIndex: numbe
   return { ...p, unlocked: { ...p.unlocked, [d]: next } };
 }
 
-/** Progress after a finished full run — pure. Returns the new progress and achievements it earns. */
-export function progressAfterRun(p: Progress, r: RunResult, fullRun: boolean): { progress: Progress; unlock: AchievementId[] } {
+/**
+ * Progress after a finished run — pure, and the one place that decides best times. Only a full run (started from
+ * the first room) can set a best time, count a Dad win or earn hall-of-socks. Returns the new progress, the
+ * achievements it earns and whether the run set a new record.
+ */
+export function progressAfterRun(
+  p: Progress, r: RunResult, fullRun = r.fullRun ?? false,
+): { progress: Progress; unlock: AchievementId[]; newRecord: boolean } {
   const unlock: AchievementId[] = [];
-  if (!r.completed) return { progress: p, unlock };
-  const best = { ...p.best };
-  if (fullRun && (best[r.difficulty] === null || r.time < best[r.difficulty]!)) best[r.difficulty] = r.time;
+  if (!r.completed || !fullRun) return { progress: p, unlock, newRecord: false };
+  const prev = p.best[r.difficulty];
+  const newRecord = r.time > 0 && (prev === null || r.time < prev);
+  const best = newRecord ? { ...p.best, [r.difficulty]: r.time } : p.best;
   const progress: Progress = {
     ...p,
     best,
-    dadWins: p.dadWins + (r.difficulty === 'dad' && fullRun ? 1 : 0),
+    dadWins: p.dadWins + (r.difficulty === 'dad' ? 1 : 0),
   };
-  if (fullRun && best.easy !== null && best.normal !== null && best.dad !== null) unlock.push('hall-of-socks');
-  return { progress, unlock };
+  if (best.easy !== null && best.normal !== null && best.dad !== null) unlock.push('hall-of-socks');
+  return { progress, unlock, newRecord };
 }
 
 /** Progress when a run starts from the first room. */

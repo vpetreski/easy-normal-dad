@@ -41,11 +41,10 @@ export function createBootScene(s: Services, _p: SceneParams): Scene {
       }
       if (!started && t > 0.3 && input.anyPressed) {
         started = true;
-        // the app also unlocks on the first gesture; asking again here is harmless and keeps boot self-contained
-        void s.audio.unlock().then(() => {
-          s.audio.sfx('uiSelect');
-          s.audio.playMusic('title', 1.2);
-        });
+        // the app's input handlers unlock audio inside the gesture itself (iOS needs that; this frame-loop code is
+        // not a gesture). playMusic waits for the unlock, so the title theme starts as soon as sound can play.
+        if (s.audio.unlocked) s.audio.sfx('uiSelect');
+        s.audio.playMusic('title', 1.2);
         out.start();
       }
       if (out.update(dt)) s.goto('title');

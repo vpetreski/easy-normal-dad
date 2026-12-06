@@ -59,6 +59,31 @@ test('every room loads, teleport moves the sock, and win() walks the run to the 
     await page.evaluate(() => (window as unknown as { __END__: Hooks }).__END__.win());
   }
   await page.waitForFunction(() => (window as unknown as { __END__: Hooks }).__END__.scene() === 'win', undefined, { timeout: 15_000 });
+  // a full run: the game scene saved the best time and handed "new record" to the win scene
+  const win = (await page.evaluate(() => (window as unknown as { __END__: Hooks }).__END__.state())) as unknown as { newRecord: boolean; result: { fullRun?: boolean } };
+  expect(win.result.fullRun).toBe(true);
+  expect(win.newRecord).toBe(true);
+  expect(await page.evaluate(() => (JSON.parse(localStorage.getItem('end.progress.v1') ?? '{}') as { best?: { normal?: number | null } }).best?.normal ?? null)).not.toBeNull();
+  expect(errors).toEqual([]);
+});
+
+test('a run started from a later room sets no best time and shows no record', async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto('/?debug');
+  await hooks(page);
+  await page.evaluate(() => (window as unknown as { __END__: Hooks }).__END__.goto('game', { difficulty: 'easy', levelIndex: 3 }));
+  for (const lv of [3, 4]) {
+    await page.waitForFunction((l) => (window as unknown as { __END__: Hooks }).__END__.state()?.phase === 'play'
+      && (window as unknown as { __END__: Hooks }).__END__.state()?.levelIndex === l, lv, { timeout: 15_000 });
+    await page.waitForTimeout(200);
+    await page.evaluate(() => (window as unknown as { __END__: Hooks }).__END__.win());
+  }
+  await page.waitForFunction(() => (window as unknown as { __END__: Hooks }).__END__.scene() === 'win', undefined, { timeout: 15_000 });
+  const win = (await page.evaluate(() => (window as unknown as { __END__: Hooks }).__END__.state())) as unknown as { newRecord: boolean; result: { fullRun?: boolean; completed: boolean } };
+  expect(win.result.completed).toBe(true);
+  expect(win.result.fullRun).toBe(false);
+  expect(win.newRecord).toBe(false);
+  expect(await page.evaluate(() => (JSON.parse(localStorage.getItem('end.progress.v1') ?? '{}') as { best?: { easy?: number | null } }).best?.easy ?? null)).toBeNull();
   expect(errors).toEqual([]);
 });
 

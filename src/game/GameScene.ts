@@ -102,7 +102,7 @@ export function createGameScene(s: Services, p: SceneParams): Scene {
   let tension = 0;
   let sniffT = 0;
   let stepT = 0;
-  /** The take whose caught line and scream subtitle are on screen (0 = none); text comes from s.t() at render. */
+  /** The room take whose caught line and scream subtitle are on screen (0 = none); text comes from s.t() at render. */
   let caughtTake = 0;
   /** Interpolation: positions at the previous step (sock, then machines), per room. */
   let prev: { room: unknown; pts: Vec2[] } | null = null;
@@ -113,6 +113,8 @@ export function createGameScene(s: Services, p: SceneParams): Scene {
   let introSnapped = false;
   let finished = false;
   let hintT = 0;
+  /** From the reunion on the machine loops stay off for good (ensureLoops must not bring the rumble back). */
+  let loopsOff = false;
 
   const lang = () => s.settings.lang;
   const level = () => run.level;
@@ -130,7 +132,15 @@ export function createGameScene(s: Services, p: SceneParams): Scene {
     loops = { washer: null, dryer: null, room: null };
   };
 
+  /** No machine loops once the room is over: clear, reunion, lost, done (and for good from the reunion on). */
+  const loopsAllowed = () =>
+    !loopsOff && run.phase !== 'clear' && run.phase !== 'reunion' && run.phase !== 'lost' && run.phase !== 'done';
+
   const ensureLoops = () => {
+    if (!loopsAllowed()) {
+      if (loops.washer || loops.dryer) stopLoops(0.6);
+      return;
+    }
     const r = room();
     if (loops.room === r) return;
     stopLoops(0.2);
@@ -174,8 +184,10 @@ export function createGameScene(s: Services, p: SceneParams): Scene {
         if (e.slice) say('game.pizza.no', e.x, e.y - 34);
         break;
       case 'scream':
+        // the recording follows the run's catches (takes 1-3, then 4); the text names the room's take, like the
+        // clapperboard did ("Take 2" after the TAKE 2 slate, never "Take 4")
         s.audio.scream(e.take);
-        caughtTake = e.take;
+        caughtTake = run.take;
         break;
       case 'duck':
         s.audio.duck(e.amount, e.seconds);
@@ -205,23 +217,29 @@ export function createGameScene(s: Services, p: SceneParams): Scene {
     }
     if (!prompt || prompt.room !== r.prompt) {
       const pr = r.prompt;
-      prompt = { ui: new PermissionPrompt(promptSpec(pr.id, pr.mode, pr.mode === 'answer' ? pr.timeout : undefined), s), room: pr };
+      // resolved at render time, so a language switch mid-prompt shows the new language
+      prompt = { ui: new PermissionPrompt(() => promptSpec(pr.id, pr.mode, pr.mode === 'answer' ? pr.timeout : undefined), s), room: pr };
     }
     const res = prompt.ui.update(dt, input);
     if (res !== 'pending') r.answerPrompt(res);
   };
 
+  /** While a prompt is open, a tap on its answer buttons is only a tap (no dash on the right of the screen). */
+  const syncNoDash = () => {
+    s.touch.noDash = run.phase === 'play' && prompt && room().prompt ? prompt.ui.targets : undefined;
+  };
+
   const finish = () => {
     if (finished) return;
     finished = true;
+    loopsOff = true;
     stopLoops(0.5);
     const result = run.result();
     if (result.completed) {
-      const full = run.startLevel === 0;
-      const { progress, unlock } = progressAfterRun(s.progress, result, full);
+      const { progress, unlock, newRecord } = progressAfterRun(s.progress, result);
       s.saveProgress(progress);
       for (const id of unlock) s.unlock(id);
-      s.goto('win', { result });
+      s.goto('win', { result: { ...result, newRecord } });
     } else s.goto('menu');
   };
 
@@ -268,7 +286,8 @@ export function createGameScene(s: Services, p: SceneParams): Scene {
     // pause when the tab is hidden (visibilitychange), when the phone turns to portrait, or when the app asks
     const portrait = typeof document !== 'undefined' && document.body?.dataset.portrait === '1';
     const hidden = typeof document !== 'undefined' && document.hidden;
-    if ((pauseRequested || portrait || hidden) && !paused && run.phase !== 'done') paused = new PauseMenu(s);
+    // auto-pause can land in any phase: Restart is offered only where the run allows it (Resume/Quit otherwise)
+    if ((pauseRequested || portrait || hidden) && !paused && run.phase !== 'done') paused = new PauseMenu(s, { restart: run.canRestart });
     pauseRequested = false;
     if (paused) {
       const r = paused.update(dt, input);
@@ -286,7 +305,7 @@ export function createGameScene(s: Services, p: SceneParams): Scene {
       return;
     }
     if (run.phase === 'play' && (input.pausePressed || (input.backPressed && !room().prompt))) {
-      paused = new PauseMenu(s);
+      paused = new PauseMenu(s, { restart: run.canRestart });
       s.audio.sfx('uiBack');
       return;
     }
@@ -308,13 +327,16 @@ export function createGameScene(s: Services, p: SceneParams): Scene {
       if (run.phase === 'intro') introSnapped = false;
       if (run.phase === 'clear' || run.phase === 'reunion') {
         s.saveProgress(progressAfterClear(s.progress, difficulty, levelBefore, LEVELS.length));
-        if (run.phase === 'reunion') stopLoops(1);
+        if (run.phase === 'reunion') {
+          loopsOff = true;
+          stopLoops(1);
+        }
       }
-      if (run.phase === 'wrap') say(difficulty === 'dad' ? 'game.lost' : 'game.wrap', room().sock.x, room().sock.y - 40);
       if (run.phase === 'play' && phaseBefore !== 'play') caughtTake = 0;
     }
     if (run.levelIndex !== levelBefore) onLevel();
     if (run.phase === 'done') finish();
+    syncNoDash();
     particles.update(dt);
     doorAnim = room().doorOpen ? Math.min(1, doorAnim + dt * 2.5) : 0;
     for (const f of floaters) f.t += dt;
@@ -607,6 +629,7 @@ export function createGameScene(s: Services, p: SceneParams): Scene {
       runPhase: run.phase,
       phaseT: Math.round(run.phaseT * 1000) / 1000,
       paused: !!paused,
+      pauseTargets: paused ? paused.targets.map((x) => x.id) : [],
       difficulty,
       seed,
       autopilot: bot?.mode ?? null,
@@ -615,6 +638,7 @@ export function createGameScene(s: Services, p: SceneParams): Scene {
       levelCount: LEVELS.length,
       take: run.take,
       catches: run.catches,
+      caughtTake,
       score: run.score + r.itemScore,
       time: Math.round(run.time * 1000) / 1000,
       roomTime: Math.round(run.roomTime * 1000) / 1000,
@@ -660,6 +684,7 @@ export function createGameScene(s: Services, p: SceneParams): Scene {
     },
     exit() {
       stopLoops(0.2);
+      s.touch.noDash = undefined;
       if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisibility);
     },
     update,

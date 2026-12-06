@@ -1,4 +1,5 @@
-// The pause menu: Resume / Restart room / Music and Sounds quick toggles / Quit to menu.
+// The pause menu: Resume / Restart room / Music and Sounds quick toggles / Quit to menu. Restart is left out when
+// the scene says it is not allowed (a room already cleared, wrapped or lost must not restart).
 import type { InputFrame, Rect, Services } from '../contracts';
 import { VIEW_H, VIEW_W } from '../contracts';
 import { easeOutBack } from '../engine/math';
@@ -18,8 +19,10 @@ export class PauseMenu {
   private prevMusic = 0.7;
   private prevSfx = 0.9;
   private rects = new Map<string, Rect>();
+  private readonly ids: readonly (typeof IDS)[number][];
 
-  constructor(private readonly s: Services) {
+  constructor(private readonly s: Services, opts: { restart?: boolean } = {}) {
+    this.ids = opts.restart === false ? IDS.filter((id) => id !== 'restart') : IDS;
     this.nav = new FocusNav(s);
     this.layout();
     this.nav.set(this.items(), 'resume');
@@ -31,12 +34,17 @@ export class PauseMenu {
     this.nav.set(this.items(), 'resume');
   }
 
+  /** Restart room is offered. */
+  get canRestart(): boolean {
+    return this.ids.includes('restart');
+  }
+
   private layout(): void {
-    const h = 660;
+    const h = this.canRestart ? 660 : 568;
     const x = (VIEW_W - W) / 2, y = (VIEW_H - h) / 2;
     const bw = W - 72;
     let yy = y + 136;
-    for (const id of IDS) {
+    for (const id of this.ids) {
       this.rects.set(id, { x: x + 36, y: yy, w: bw, h: 84 });
       yy += id === 'restart' || id === 'sfx' ? 100 : 92;
     }
@@ -45,7 +53,7 @@ export class PauseMenu {
   }
 
   private items(): Focusable[] {
-    const items: Focusable[] = IDS.map((id) => ({
+    const items: Focusable[] = this.ids.map((id) => ({
       id, rect: this.rects.get(id)!, kind: id === 'music' || id === 'sfx' ? 'toggle' : 'button',
     }));
     items.push({ id: 'lang', rect: this.rects.get('lang')!, kind: 'button' });
@@ -69,6 +77,7 @@ export class PauseMenu {
     if (ev.type === 'back') return 'resume';
     if (ev.type === 'activate' || ev.type === 'adjust' || ev.type === 'set') {
       const id = ev.id;
+      if (id === 'restart' && !this.canRestart) return null;
       if (id === 'resume' || id === 'restart' || id === 'quit') return ev.type === 'activate' ? id : null;
       if (id === 'lang') toggleLang(this.s);
       if (id === 'music') {
@@ -106,7 +115,7 @@ export class PauseMenu {
     drawLangPill(ctx, this.rects.get('lang')!, this.s.settings.lang, { focused: this.nav.isFocused('lang'), t: this.t });
     const st = (id: string) => ({ focused: this.nav.isFocused(id), t: this.t, pressed: this.nav.pressed(id) });
     drawButton(ctx, this.rects.get('resume')!, t('pause.resume'), st('resume'), { primary: true, accent: C.mint });
-    drawButton(ctx, this.rects.get('restart')!, t('pause.restart'), st('restart'));
+    if (this.canRestart) drawButton(ctx, this.rects.get('restart')!, t('pause.restart'), st('restart'));
     drawToggle(ctx, this.rects.get('music')!, t('pause.music'), this.s.settings.music > 0, st('music'), t('ui.on'), t('ui.off'));
     drawToggle(ctx, this.rects.get('sfx')!, t('pause.sfx'), this.s.settings.sfx > 0, st('sfx'), t('ui.on'), t('ui.off'));
     drawButton(ctx, this.rects.get('quit')!, t('pause.quit'), st('quit'), { accent: C.red });

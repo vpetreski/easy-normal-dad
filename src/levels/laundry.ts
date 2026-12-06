@@ -4,7 +4,7 @@ import { AMBER, COLD, WARM, f } from './util';
 /** Room 1 — the tutorial: move, dash, the machine wakes up, hide in the laundry basket. */
 export const laundry: LevelDef = {
   id: 'laundry',
-  name: { en: 'The Laundry Room', es: 'El cuarto de ropas' },
+  name: { en: 'The Laundry Room', es: 'La zona de ropas' },
   tagline: { en: 'Where it all began.', es: 'Donde todo empezó, pues.' },
   theme: 'laundry',
   map: [

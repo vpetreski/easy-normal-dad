@@ -6,7 +6,25 @@ import '@fontsource/jetbrains-mono/700.css';
 import './style.css';
 import { App } from './app';
 
+/** The saved language, else the browser's (es* = Spanish), for the DOM cards drawn before the app starts. */
+function savedLang(): 'en' | 'es' {
+  try {
+    const saved = (JSON.parse(localStorage.getItem('end.settings.v1') ?? '{}') as { lang?: string }).lang;
+    if (saved === 'en' || saved === 'es') return saved;
+  } catch { /* default */ }
+  return typeof navigator !== 'undefined' && navigator.language.toLowerCase().startsWith('es') ? 'es' : 'en';
+}
+
+/** Fill the #loading and #rotate cards (data-en / data-es) in the saved language. */
+function localizeCards(): void {
+  const lang = savedLang();
+  document.querySelectorAll<HTMLElement>('#loading[data-en], #rotate [data-en]').forEach((el) => {
+    el.textContent = el.dataset[lang] ?? el.textContent;
+  });
+}
+
 async function boot(): Promise<void> {
+  localizeCards(); // before the font wait, so the loading line is in the player's language from the start
   const root = document.getElementById('app')!;
   // Fonts are drawn on canvas, so wait for them (bounded) before the first frame.
   await Promise.race([
@@ -22,14 +40,7 @@ async function boot(): Promise<void> {
   const portrait = matchMedia('(orientation: portrait) and (pointer: coarse)');
   const syncPortrait = () => {
     document.body.dataset.portrait = portrait.matches ? '1' : '0';
-    let lang = 'en';
-    try {
-      lang = (JSON.parse(localStorage.getItem('end.settings.v1') ?? '{}') as { lang?: string }).lang
-        ?? (navigator.language.toLowerCase().startsWith('es') ? 'es' : 'en');
-    } catch { /* default */ }
-    document.querySelectorAll<HTMLElement>('#rotate [data-en]').forEach((el) => {
-      el.textContent = el.dataset[lang === 'es' ? 'es' : 'en'] ?? el.textContent;
-    });
+    localizeCards();
   };
   portrait.addEventListener('change', syncPortrait);
   syncPortrait();

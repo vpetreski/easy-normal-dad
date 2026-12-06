@@ -1,4 +1,4 @@
-import type { InputFrame, TouchView, Vec2 } from '../contracts';
+import type { InputFrame, Rect, TouchView, Vec2 } from '../contracts';
 import { VIEW_H, VIEW_W } from '../contracts';
 
 const KEYMAP: Record<string, string> = {
@@ -35,7 +35,10 @@ export class Input {
     pauseCenter: { x: VIEW_W - 42, y: 34 },
     pauseRadius: 28,
   };
-  /** Called on the first gesture of any kind (audio unlock). */
+  /**
+   * Called on every user activation (keydown, pointerdown, pointerup, touchend, click, a pad button) so the app can
+   * unlock audio inside the gesture handler; iOS Safari counts touchend/pointerup/click/keydown as activation.
+   */
   onGesture: (() => void) | null = null;
 
   constructor(target: HTMLElement, private readonly toDesign: (x: number, y: number) => Vec2) {
@@ -47,7 +50,8 @@ export class Input {
       if (b) {
         if (!this.held.has(b)) this.edges.add(b);
         this.held.add(b);
-        if (b === 'yes') this.edges.add('confirm');
+        // Enter is confirm and also yes (prompts); Y is only yes, so it can never activate a focused "No"
+        if (b === 'confirm') this.edges.add('yes');
         e.preventDefault();
       }
     });
@@ -55,12 +59,34 @@ export class Input {
       const b = KEYMAP[e.code] as Btn | undefined;
       if (b) this.held.delete(b);
     });
-    addEventListener('blur', () => this.held.clear());
+    addEventListener('blur', () => this.release());
     target.addEventListener('pointerdown', (e) => this.pointerDown(e), { passive: false });
     target.addEventListener('pointermove', (e) => this.pointerMove(e), { passive: false });
-    target.addEventListener('pointerup', (e) => this.pointerUp(e));
+    target.addEventListener('pointerup', (e) => {
+      this.gesture();
+      this.pointerUp(e);
+    });
     target.addEventListener('pointercancel', (e) => this.pointerUp(e));
     target.addEventListener('contextmenu', (e) => e.preventDefault());
+    addEventListener('touchend', () => this.gesture(), { passive: true });
+    addEventListener('click', () => this.gesture());
+  }
+
+  /**
+   * Taps inside these rects (design px) never dash or grab the stick: the game scene passes the open prompt's answer
+   * buttons, so a tap on "Yes" on the right of the screen answers without dashing. null = none.
+   */
+  suppressDashFor(rects: Rect[] | null): void {
+    this.touch.noDash = rects && rects.length ? rects.map((r) => ({ ...r })) : undefined;
+  }
+
+  /** Focus lost: let go of every held key, the stick and the dash button. */
+  private release(): void {
+    this.held.clear();
+    this.stickId = null;
+    this.dashId = null;
+    this.touch.stick = null;
+    this.touch.dashDown = false;
   }
 
   private gesture(): void {
@@ -84,6 +110,8 @@ export class Input {
       this.edges.add('pause');
       return;
     }
+    // a tap on an open prompt's answer is only a tap
+    if (t.noDash?.some((r) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h)) return;
     if (Math.hypot(p.x - t.dashCenter.x, p.y - t.dashCenter.y) < t.dashRadius + 24 || p.x > VIEW_W * 0.6) {
       this.dashId = e.pointerId;
       t.dashDown = true;
@@ -184,7 +212,8 @@ export class Input {
       confirmPressed: e('confirm') || e('dash') && this.device !== 'touch',
       backPressed: e('back'),
       pausePressed: e('pause'),
-      yesPressed: e('yes') || e('confirm'),
+      // only Y, Enter and pad Y: never Space, Shift or pad A (dash), so dashing cannot answer a prompt
+      yesPressed: e('yes'),
       noPressed: e('no'),
       upPressed: e('up'),
       downPressed: e('down'),

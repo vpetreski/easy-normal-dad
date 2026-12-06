@@ -39,7 +39,7 @@ modules talk. When they disagree, fix one of them; never ship the disagreement.
 |---|---|---|---|
 | Move | arrows / WASD | left stick / d-pad | left thumb (floating stick) |
 | Dash | Space / Shift | A | right side button |
-| Answer a permission prompt | Y / N (Enter = yes) | Y / X | tap the button |
+| Answer a permission prompt | Y / N or 1 2 3 (Enter = yes; arrows and dash keep moving the sock) | Y / X | tap the button (never dashes) |
 | Pause | P / Esc | Start | pause button top-right |
 
 ## Flow
@@ -51,7 +51,8 @@ modules talk. When they disagree, fix one of them; never ship the disagreement.
    first view.
 3. **Menu.** Big title. Three cards: **Easy**, **Normal**, **Dad**. Dad's card has a sticker: "Dad has not won."
    (after a Dad win it changes to "Dad won once. Nobody believes him."). Settings: language EN/ES, music, SFX,
-   reduced motion, high contrast. Achievements and best times per difficulty.
+   reduced motion, high contrast. Achievements and best times per difficulty (only a run from the first room sets a
+   best time, counts a Dad win or fills the drawer).
 4. **Game.** Five rooms in order. Each room opens with a clapperboard "SCENE n — TAKE 1" and the room's name and
    tagline.
 5. **Win** → reunion cinematic (the two socks spin together, hearts, confetti, a kids' cheer) → results (time,

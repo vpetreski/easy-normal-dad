@@ -341,3 +341,42 @@ describe('audioBufferToWav', () => {
     expect(new DataView(wav).getUint32(40, true)).toBe(48000 * 2);
   });
 });
+
+describe('unlock inside the gesture (iOS)', () => {
+  it('creates the context, resumes it and plays a silent sample synchronously, and asks again on every call', async () => {
+    const { ctx, made } = fakeCtx();
+    const c = ctx as unknown as { state: string; resume: () => Promise<void> };
+    let resumes = 0;
+    const pending: (() => void)[] = [];
+    c.state = 'suspended';
+    // the first resume (say, from a non-gesture) never settles; the second is the gesture that works
+    c.resume = () => {
+      resumes++;
+      return new Promise<void>((res) => pending.push(res));
+    };
+    const g = globalThis as unknown as { AudioContext?: unknown };
+    const prev = g.AudioContext;
+    g.AudioContext = function FakeAudioContext() { return ctx; };
+    try {
+      const audio = createAudio();
+      const p1 = audio.unlock();
+      // synchronous: resume() asked and the one-sample buffer started before any await
+      expect(resumes).toBe(1);
+      const silent = made.sources.filter((s) => s.started.length > 0);
+      expect(silent.length).toBeGreaterThanOrEqual(1);
+      const p2 = audio.unlock();
+      expect(resumes).toBe(2);
+      expect(audio.unlocked).toBe(false);
+      c.state = 'running';
+      pending[1]!();
+      await p2;
+      expect(audio.unlocked).toBe(true);
+      void p1;
+      // once running, no more resume() calls
+      await audio.unlock();
+      expect(resumes).toBe(2);
+    } finally {
+      g.AudioContext = prev;
+    }
+  });
+});

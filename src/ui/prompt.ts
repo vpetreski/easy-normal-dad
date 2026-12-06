@@ -1,6 +1,8 @@
 // The in-game permission prompt, styled like a coding agent's: "Claude wants to edit {file}", a mini diff, and
-// "1. Yes  2. Yes, and don't ask again  3. No". 'answer' waits for the player (Y/N/1/2/3, arrows + Enter, or a
-// tap) with an optional shrinking timeout bar; 'dad-says-no' moves a cursor to "No" for you: "Dad said no."
+// "1. Yes  2. Yes, and don't ask again  3. No". 'answer' waits for the player with an optional shrinking timeout
+// bar: Y or Enter = 1 (Yes), N = 3 (No), keys 1/2/3 pick directly, or tap a button. The prompt opens during play
+// (the machine does not wait), so the arrows and the dash buttons keep moving the sock and never touch the prompt.
+// 'dad-says-no' moves a cursor to "No" for you: "Dad said no."
 import type { InputFrame, PermissionPromptSpec, Rect, Services } from '../contracts';
 import { VIEW_H, VIEW_W } from '../contracts';
 import { easeOutBack, easeOutCubic } from '../engine/math';
@@ -37,8 +39,13 @@ export class PermissionPrompt {
   /** The device answering: touch gets three big side-by-side buttons, keys and pads get the classic list. */
   device: InputFrame['device'];
 
-  constructor(readonly spec: PermissionPromptSpec, private readonly s: Services) {
+  /** `spec` may be a function: it is resolved at every use, so the text follows a language switch mid-prompt. */
+  constructor(private readonly specSrc: PermissionPromptSpec | (() => PermissionPromptSpec), private readonly s: Services) {
     this.device = s.touch.enabled ? 'touch' : 'keyboard';
+  }
+
+  get spec(): PermissionPromptSpec {
+    return typeof this.specSrc === 'function' ? this.specSrc() : this.specSrc;
   }
 
   /** The answer buttons' tap targets in design px (valid after the first render). */
@@ -79,27 +86,17 @@ export class PermissionPrompt {
     if (digit === 2) return this.pick(1);
     if (digit === 3) return this.pick(2);
     if (input.noPressed || input.backPressed) return this.pick(2);
-    if (input.upPressed) this.move(-1);
-    if (input.downPressed) this.move(1);
     if (input.tap) {
       const i = hitTest(this.optionRects.map((rect) => ({ rect })), input.tap);
       if (i >= 0) return this.pick(i);
     }
-    // Y and Enter arrive together as yes+confirm in the InputFrame: both take the highlighted option (Yes by default)
-    if (input.yesPressed) return this.pick(this.selected);
+    // Y, Enter and pad Y always mean option 1 (Yes), whatever is highlighted
+    if (input.yesPressed) return this.pick(0);
     if (this.spec.timeout && this.t >= this.spec.timeout) return this.finish('timeout', false);
     return 'pending';
   }
 
   private clicked = false;
-
-  private move(d: number): void {
-    const n = Math.max(0, Math.min(2, this.selected + d));
-    if (n !== this.selected) {
-      this.selected = n;
-      this.s.audio.sfx('uiMove');
-    }
-  }
 
   private pick(i: number): PromptResult {
     this.selected = i;
@@ -117,8 +114,9 @@ export class PermissionPrompt {
   render(ctx: CanvasRenderingContext2D): void {
     syncTheme(this.s.settings);
     const t = this.s.t.bind(this.s);
-    const { header, sub } = promptHeader(this.spec.action, t);
-    const preview = this.spec.preview.slice(0, 4);
+    const spec = this.spec;
+    const { header, sub } = promptHeader(spec.action, t);
+    const preview = spec.preview.slice(0, 4);
     const touch = this.device === 'touch';
     const fs = touch ? 22 : 20, lh = touch ? 30 : 28;
     const w = touch ? 980 : 720;
