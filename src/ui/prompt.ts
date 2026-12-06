@@ -1,0 +1,270 @@
+// The in-game permission prompt, styled like a coding agent's: "Claude wants to edit {file}", a mini diff, and
+// "1. Yes  2. Yes, and don't ask again  3. No". 'answer' waits for the player (Y/N/1/2/3, arrows + Enter, or a
+// tap) with an optional shrinking timeout bar; 'dad-says-no' moves a cursor to "No" for you: "Dad said no."
+import type { InputFrame, PermissionPromptSpec, Rect, Services } from '../contracts';
+import { VIEW_H, VIEW_W } from '../contracts';
+import { easeOutBack, easeOutCubic } from '../engine/math';
+import { C, FONT_MONO, dimInk, faintInk, highContrast, reducedMotion, syncTheme } from './theme';
+import { drawText } from './text';
+import { inRect, inflate, roundRect } from './widgets';
+import { clearDigits, takeDigit } from './uiinput';
+
+export type PromptResult = 'pending' | 'yes' | 'no' | 'timeout';
+
+/** Split an action into the header and an optional subtitle ("Edit src/pizza.ts — add pizza" → edit header). */
+export function promptHeader(action: string, t: Services['t']): { header: string; sub: string } {
+  const edit = /^(?:edit|editar)\s+(\S+)\s*(?:[—–-]\s*)?(.*)$/i.exec(action.trim());
+  if (edit) return { header: t('prompt.edit', { file: edit[1]! }), sub: edit[2] ?? '' };
+  const run = /^(?:run|ejecutar)\s+(.+?)\??$/i.exec(action.trim());
+  if (run) return { header: t('prompt.run', { cmd: run[1]! }), sub: '' };
+  return { header: action, sub: '' };
+}
+
+const DAD_CLICK = 1.15;
+const DAD_DONE = 2.05;
+
+export class PermissionPrompt {
+  t = 0;
+  /** Highlighted option: 0 = Yes, 1 = Yes and don't ask again, 2 = No. */
+  selected = 0;
+  /** True when the player picked "Yes, and don't ask again". */
+  dontAskAgain = false;
+  private result: PromptResult = 'pending';
+  private resultT = 0;
+  private opened = false;
+  private optionRects: Rect[] = [];
+
+  constructor(readonly spec: PermissionPromptSpec, private readonly s: Services) {}
+
+  get done(): boolean {
+    return this.result !== 'pending';
+  }
+
+  update(dt: number, input: InputFrame): PromptResult {
+    if (!this.opened) {
+      this.opened = true;
+      clearDigits();
+      this.s.audio.sfx('prompt');
+      this.s.audio.duck(0.4, 0.6);
+    }
+    this.t += dt;
+    if (this.result !== 'pending') {
+      this.resultT += dt;
+      return this.result;
+    }
+    if (this.spec.mode === 'dad-says-no') {
+      // the cursor glides down the options to "No"
+      const p = Math.min(1, this.t / DAD_CLICK);
+      this.selected = p < 0.45 ? 0 : p < 0.8 ? 1 : 2;
+      if (this.t >= DAD_CLICK && this.resultT === 0 && !this.clicked) {
+        this.clicked = true;
+        this.s.audio.sfx('promptNo');
+      }
+      if (this.t >= DAD_DONE) return this.finish('no', false);
+      return 'pending';
+    }
+    const digit = takeDigit();
+    if (digit === 1) return this.pick(0);
+    if (digit === 2) return this.pick(1);
+    if (digit === 3) return this.pick(2);
+    if (input.noPressed || input.backPressed) return this.pick(2);
+    if (input.upPressed) this.move(-1);
+    if (input.downPressed) this.move(1);
+    if (input.tap) {
+      const i = this.optionRects.findIndex((r) => inRect(input.tap!, inflate(r, 6)));
+      if (i >= 0) return this.pick(i);
+    }
+    // Y and Enter arrive together as yes+confirm in the InputFrame: both take the highlighted option (Yes by default)
+    if (input.yesPressed) return this.pick(this.selected);
+    if (this.spec.timeout && this.t >= this.spec.timeout) return this.finish('timeout', false);
+    return 'pending';
+  }
+
+  private clicked = false;
+
+  private move(d: number): void {
+    const n = Math.max(0, Math.min(2, this.selected + d));
+    if (n !== this.selected) {
+      this.selected = n;
+      this.s.audio.sfx('uiMove');
+    }
+  }
+
+  private pick(i: number): PromptResult {
+    this.selected = i;
+    this.dontAskAgain = i === 1;
+    return this.finish(i === 2 ? 'no' : 'yes', true);
+  }
+
+  private finish(r: PromptResult, sound: boolean): PromptResult {
+    this.result = r;
+    this.resultT = 0;
+    if (sound) this.s.audio.sfx(r === 'yes' ? 'promptYes' : 'promptNo');
+    return r;
+  }
+
+  render(ctx: CanvasRenderingContext2D): void {
+    syncTheme(this.s.settings);
+    const t = this.s.t.bind(this.s);
+    const { header, sub } = promptHeader(this.spec.action, t);
+    const preview = this.spec.preview.slice(0, 4);
+    const fs = 18, lh = 26;
+    const w = 660;
+    const diffH = preview.length ? preview.length * lh + 20 : 0;
+    const h = 64 + (sub ? 26 : 0) + diffH + 40 + 3 * 34 + 22 + (this.spec.timeout ? 10 : 0);
+    const appear = reducedMotion() ? Math.min(1, this.t / 0.2) : easeOutBack(Math.min(1, this.t / 0.28));
+    const leave = this.result !== 'pending' ? Math.min(1, this.resultT / 0.25) : 0;
+    const x = (VIEW_W - w) / 2;
+    const yTarget = VIEW_H - h - 26;
+    const y = reducedMotion() ? yTarget : yTarget + (1 - appear) * 60 + leave * 40;
+    ctx.save();
+    ctx.globalAlpha = reducedMotion() ? Math.min(1, appear) * (1 - leave) : Math.min(1, this.t / 0.15) * (1 - leave);
+    // box
+    ctx.fillStyle = 'rgba(0,0,0,0.5)';
+    roundRect(ctx, x + 4, y + 10, w, h, 14);
+    ctx.fill();
+    roundRect(ctx, x, y, w, h, 14);
+    ctx.fillStyle = highContrast() ? '#000' : 'rgba(19, 17, 26, 0.97)';
+    ctx.fill();
+    ctx.lineWidth = highContrast() ? 3 : 2;
+    ctx.strokeStyle = highContrast() ? '#fff' : C.orange;
+    ctx.stroke();
+    let yy = y + 20;
+    ctx.font = `700 ${fs + 2}px ${FONT_MONO}`;
+    ctx.fillStyle = C.orange;
+    ctx.textBaseline = 'top';
+    ctx.fillText('✻', x + 22, yy);
+    drawText(ctx, header, x + 50, yy, { font: 'mono', size: fs + 2, weight: 700, baseline: 'top', maxWidth: w - 72 });
+    yy += 34;
+    if (sub) {
+      drawText(ctx, sub, x + 50, yy, { font: 'mono', size: 16, baseline: 'top', color: dimInk(), maxWidth: w - 72 });
+      yy += 26;
+    }
+    if (preview.length) {
+      const dr = { x: x + 22, y: yy + 4, w: w - 44, h: diffH - 6 };
+      roundRect(ctx, dr.x, dr.y, dr.w, dr.h, 8);
+      ctx.fillStyle = highContrast() ? '#0a0a0a' : 'rgba(255,255,255,0.03)';
+      ctx.fill();
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+      ctx.stroke();
+      preview.forEach((line, i) => {
+        const ly = dr.y + 10 + i * lh;
+        const kind = line.startsWith('+') ? 'add' : line.startsWith('-') ? 'del' : 'ctx';
+        if (kind !== 'ctx') {
+          ctx.fillStyle = kind === 'add' ? C.greenBg : C.redBg;
+          ctx.fillRect(dr.x + 1, ly - 2, dr.w - 2, lh);
+        }
+        drawText(ctx, String(12 + i).padStart(3, ' '), dr.x + 8, ly + 1, { font: 'mono', size: 16, baseline: 'top', color: faintInk(), outline: false });
+        drawText(ctx, line, dr.x + 56, ly + 1, {
+          font: 'mono', size: 16, baseline: 'top', maxWidth: dr.w - 68, outline: false,
+          color: kind === 'add' ? C.green : kind === 'del' ? C.red : dimInk(),
+        });
+      });
+      yy += diffH;
+    }
+    drawText(ctx, t('prompt.question'), x + 22, yy + 10, { font: 'mono', size: fs, baseline: 'top' });
+    if (this.spec.mode === 'answer') {
+      drawText(ctx, t('prompt.keys'), x + w - 22, yy + 12, { font: 'mono', size: 16, align: 'right', baseline: 'top', color: faintInk() });
+    }
+    yy += 40;
+    const labels = [t('prompt.yes'), t('prompt.always'), t('prompt.no')];
+    this.optionRects = labels.map((_, i) => ({ x: x + 14, y: yy + i * 34 - 4, w: w - 28, h: 32 }));
+    labels.forEach((label, i) => {
+      const r = this.optionRects[i]!;
+      const sel = i === this.selected;
+      const clickedNo = this.spec.mode === 'dad-says-no' && i === 2 && this.t >= DAD_CLICK;
+      if (sel) {
+        roundRect(ctx, r.x, r.y, r.w, r.h, 6);
+        ctx.fillStyle = clickedNo ? 'rgba(255, 93, 108, 0.25)' : highContrast() ? '#333' : 'rgba(124, 196, 255, 0.14)';
+        ctx.fill();
+        if (highContrast()) {
+          ctx.lineWidth = 2;
+          ctx.strokeStyle = '#fff200';
+          ctx.stroke();
+        }
+      }
+      const color = sel ? (i === 2 ? C.red : C.blue) : C.ink;
+      drawText(ctx, sel ? '❯' : ' ', r.x + 10, r.y + 6, { font: 'mono', size: fs, weight: 700, baseline: 'top', color });
+      drawText(ctx, `${i + 1}. ${label}`, r.x + 36, r.y + 6, { font: 'mono', size: fs, weight: sel ? 700 : 400, baseline: 'top', color });
+      if (i === 2 && this.spec.mode === 'answer') {
+        drawText(ctx, '(esc)', r.x + r.w - 12, r.y + 6, { font: 'mono', size: 16, baseline: 'top', align: 'right', color: faintInk() });
+      }
+    });
+    yy += 3 * 34 + 4;
+    // the timeout bar
+    if (this.spec.timeout && this.spec.mode === 'answer') {
+      const left = Math.max(0, 1 - this.t / this.spec.timeout);
+      const bw = w - 44;
+      ctx.fillStyle = 'rgba(255,255,255,0.1)';
+      roundRect(ctx, x + 22, y + h - 18, bw, 6, 3);
+      ctx.fill();
+      ctx.fillStyle = left > 0.5 ? C.yellow : left > 0.25 ? C.orange : C.red;
+      roundRect(ctx, x + 22, y + h - 18, Math.max(6, bw * left), 6, 3);
+      ctx.fill();
+    }
+    // Dad's cursor and verdict
+    if (this.spec.mode === 'dad-says-no') this.renderDad(ctx, x, y, w, h);
+    ctx.restore();
+  }
+
+  private renderDad(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): void {
+    const target = this.optionRects[2];
+    if (!target) return;
+    const from = { x: x + w + 80, y: y - 40 };
+    const to = { x: target.x + 150, y: target.y + 18 };
+    const p = easeOutCubic(Math.min(1, Math.max(0, (this.t - 0.25) / (DAD_CLICK - 0.3))));
+    const cx = from.x + (to.x - from.x) * p;
+    const cy = from.y + (to.y - from.y) * p + (reducedMotion() ? 0 : Math.sin(p * Math.PI) * -30);
+    const clickT = this.t - DAD_CLICK;
+    if (clickT >= 0 && clickT < 0.35 && !reducedMotion()) {
+      ctx.strokeStyle = `rgba(255,255,255,${1 - clickT / 0.35})`;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 8 + clickT * 60, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    // arrow pointer
+    ctx.save();
+    ctx.translate(cx, cy);
+    const sc = clickT >= 0 && clickT < 0.12 ? 0.85 : 1;
+    ctx.scale(sc, sc);
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(0, 26);
+    ctx.lineTo(7, 20);
+    ctx.lineTo(12, 31);
+    ctx.lineTo(17, 29);
+    ctx.lineTo(12, 18);
+    ctx.lineTo(21, 18);
+    ctx.closePath();
+    ctx.fillStyle = '#fff';
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#000';
+    ctx.stroke();
+    ctx.restore();
+    // a name tag following the cursor
+    const tag = this.s.t('prompt.dad');
+    ctx.font = '600 16px Fredoka, system-ui, sans-serif';
+    const tw = ctx.measureText(tag).width + 16;
+    roundRect(ctx, cx + 18, cy + 28, tw, 24, 8);
+    ctx.fillStyle = C.blue;
+    ctx.fill();
+    drawText(ctx, tag, cx + 18 + tw / 2, cy + 41, { size: 16, align: 'center', baseline: 'middle', color: C.outline, outline: false });
+    if (this.t >= DAD_CLICK + 0.1) {
+      const k = Math.min(1, (this.t - DAD_CLICK - 0.1) / 0.25);
+      const s = reducedMotion() ? 1 : 1.6 - 0.6 * easeOutBack(k);
+      ctx.save();
+      ctx.translate(x + w / 2, y - 34);
+      ctx.rotate(reducedMotion() ? 0 : -0.06);
+      ctx.scale(s, s);
+      ctx.globalAlpha *= k;
+      drawText(ctx, this.s.t('prompt.dadSaidNo'), 0, 0, {
+        size: 40, weight: 700, align: 'center', baseline: 'middle', color: C.red, outline: '#1a0d12', outlineWidth: 5,
+      });
+      ctx.restore();
+    }
+    void h;
+  }
+}
