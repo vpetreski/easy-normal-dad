@@ -183,6 +183,20 @@ describe('prompts', () => {
   });
 });
 
+describe('prompts and dashing', () => {
+  it('dashing (Space, Shift, pad A) never answers a Dad prompt; Y does', () => {
+    const run = new Run({ levels: [safe()], difficulty: 'dad', seed: 11 });
+    toPlay(run);
+    let t = 0;
+    while (!run.room.prompt && t < 40) { run.step(STEP, input()); t += STEP; }
+    expect(run.room.prompt).not.toBeNull();
+    run.step(STEP, input({ dash: true, dashPressed: true, confirmPressed: true, move: { x: 1, y: 0 } }));
+    expect(run.room.prompt).not.toBeNull();
+    run.step(STEP, input({ yesPressed: true }));
+    expect(run.room.prompt).toBeNull();
+  });
+});
+
 describe('determinism and progress', () => {
   it('the same seed and the same inputs give the same run', () => {
     const snap = () => {

@@ -53,7 +53,7 @@ export interface InputFrame {
   confirmPressed: boolean; // Enter / Space / A / tap on a button
   backPressed: boolean; // Esc / Backspace / B
   pausePressed: boolean; // P / Esc in game / Start
-  yesPressed: boolean; // Y (permission prompts) — confirm also counts as yes
+  yesPressed: boolean; // Y / Enter / pad Y (permission prompts) — never the dash buttons (Space, Shift, pad A)
   noPressed: boolean; // N
   upPressed: boolean; // menu navigation edges
   downPressed: boolean;
@@ -124,6 +124,8 @@ export interface TouchView {
   dashRadius: number;
   pauseCenter: Vec2;
   pauseRadius: number;
+  /** Rects (design px) where a tap is only a tap: no dash, no stick (the open prompt's answer buttons). */
+  noDash?: Rect[];
 }
 
 // ───────────────────────────────────────────── persistence

@@ -211,6 +211,11 @@ export function createGameScene(s: Services, p: SceneParams): Scene {
     if (res !== 'pending') r.answerPrompt(res);
   };
 
+  /** While a prompt is open, a tap on its answer buttons is only a tap (no dash on the right of the screen). */
+  const syncNoDash = () => {
+    s.touch.noDash = run.phase === 'play' && prompt && room().prompt ? prompt.ui.targets : undefined;
+  };
+
   const finish = () => {
     if (finished) return;
     finished = true;
@@ -314,6 +319,7 @@ export function createGameScene(s: Services, p: SceneParams): Scene {
     }
     if (run.levelIndex !== levelBefore) onLevel();
     if (run.phase === 'done') finish();
+    syncNoDash();
     particles.update(dt);
     doorAnim = room().doorOpen ? Math.min(1, doorAnim + dt * 2.5) : 0;
     for (const f of floaters) f.t += dt;
@@ -659,6 +665,7 @@ export function createGameScene(s: Services, p: SceneParams): Scene {
     },
     exit() {
       stopLoops(0.2);
+      s.touch.noDash = undefined;
       if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisibility);
     },
     update,

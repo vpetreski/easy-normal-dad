@@ -354,7 +354,7 @@ export class Room {
         return;
       }
       if (this.promptInputFromFrame) {
-        if (input.yesPressed || input.confirmPressed) this.answerPrompt('yes');
+        if (input.yesPressed) this.answerPrompt('yes');
         else if (input.noPressed) this.answerPrompt('no');
       }
       if (this.prompt && p.t >= p.timeout) this.answerPrompt('timeout');

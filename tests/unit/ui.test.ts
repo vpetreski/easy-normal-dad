@@ -194,13 +194,23 @@ describe('PermissionPrompt', () => {
     expect(s.sounds).toContain('promptNo');
   });
 
-  it('moves the highlight with the arrows and Enter picks it', () => {
+  it('ignores moving and dashing (the sock keeps playing); Y always means option 1, N option 3', () => {
     const s = fakeServices();
     const p = new PermissionPrompt(spec(), s);
-    p.update(1 / 60, { ...emptyInput(), downPressed: true });
-    expect(p.selected).toBe(1);
-    expect(p.update(1 / 60, { ...emptyInput(), confirmPressed: true, yesPressed: true })).toBe('yes');
-    expect(p.dontAskAgain).toBe(true);
+    const play = { ...emptyInput(), downPressed: true, upPressed: true, dash: true, dashPressed: true, confirmPressed: true, move: { x: 0, y: 1 } };
+    expect(p.update(1 / 60, play)).toBe('pending');
+    expect(p.update(1 / 60, { ...play, upPressed: false })).toBe('pending');
+    expect(p.selected).toBe(0);
+    expect(p.update(1 / 60, { ...emptyInput(), yesPressed: true })).toBe('yes');
+    expect(p.selected).toBe(0);
+    expect(p.dontAskAgain).toBe(false);
+    const q = new PermissionPrompt(spec(), s);
+    q.update(1 / 60, { ...emptyInput(), downPressed: true });
+    q.update(1 / 60, { ...emptyInput(), downPressed: true });
+    // Y with the cursor where "No" would have been still says Yes
+    expect(q.update(1 / 60, { ...emptyInput(), yesPressed: true })).toBe('yes');
+    const r = new PermissionPrompt(spec(), s);
+    expect(r.update(1 / 60, { ...emptyInput(), noPressed: true })).toBe('no');
   });
 
   it('times out with a timeout', () => {
