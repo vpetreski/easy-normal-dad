@@ -13,7 +13,7 @@ import { SFX, makeNoise, rng, type Voice } from './synth';
 export const MUSIC_BASE = 0.5;
 export const SFX_BASE = 0.9;
 export const VOICE_BASE = 0.8;
-export const TENSION_FLOOR_HZ = 2500; // level music at tension 0: a little muffled, sneaky
+export const TENSION_FLOOR_HZ = 6000; // level music at tension 0: a little muffled, sneaky
 export const TENSION_OPEN_HZ = 20000;
 
 export interface SfxPlay {
