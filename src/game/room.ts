@@ -118,6 +118,8 @@ export class Room {
   promptsTotal = 0;
   massagesUsed = 0;
   pizzaTold = false;
+  /** The pizza was picked up while a Dad prompt was open: its prompt opens once that one is answered. */
+  pizzaQueued = false;
   /** Hints the scene shows (i18n key under game.hint.*). */
   events: GameEvent[] = [];
   lights: LightDef[];
@@ -308,15 +310,14 @@ export class Room {
       return;
     }
     this.promptsTotal++;
-    this.nextPrompt = this.rng.range(PROMPT.dadEveryMin, PROMPT.dadEveryMax);
     if (a === 'yes') {
       this.sfx('promptYes');
+      // every yes counts (yes-man), the "go faster" one too: it just also makes the washer faster
+      this.promptsYes++;
+      this.itemScore += SCORE.promptBonus;
       if (p.id === 'faster') {
         this.boostT = PROMPT.boostTime;
         this.emit({ type: 'say', key: 'game.prompt.faster.yes', x: this.washer.x, y: this.washer.y - 40 });
-      } else {
-        this.promptsYes++;
-        this.itemScore += SCORE.promptBonus;
       }
     } else {
       this.sfx('promptNo');
@@ -344,7 +345,8 @@ export class Room {
 
   step(dt: number, input: InputFrame): void {
     if (this.cleared || this.caught) return;
-    // prompts
+    // prompts: a pizza picked up during a Dad prompt waits for that prompt to be answered
+    if (!this.prompt && this.pizzaQueued) this.openPizza();
     if (this.prompt) {
       const p = this.prompt;
       p.t += dt;
@@ -362,6 +364,9 @@ export class Room {
       this.nextPrompt -= dt;
       if (this.nextPrompt <= 0) {
         this.prompt = { id: this.rng.pick(DAD_PROMPTS), t: 0, mode: 'answer', timeout: PROMPT.timeout };
+        // the next interval starts now and only runs while no prompt is open (so it counts from the answer),
+        // and a take that ends with this prompt open never carries a spent timer into the next one
+        this.nextPrompt = this.rng.range(PROMPT.dadEveryMin, PROMPT.dadEveryMax);
         this.sfx('prompt');
         this.emit({ type: 'duck', amount: 0.4, seconds: 1 });
       }
@@ -635,13 +640,19 @@ export class Room {
         this.emit({ type: 'unlock', id: 'no-dependencies' });
         for (const m of this.machines) if (m.kind === 'dryer') this.emit({ type: 'say', key: 'game.dryer.deps', x: m.x, y: m.y - 40 });
       } else if (it.kind === 'pizza') {
-        this.prompt = { id: 'pizza', t: 0, mode: 'dad-says-no', timeout: PROMPT.pizzaAuto };
-        this.sfx('prompt');
-        this.emit({ type: 'duck', amount: 0.5, seconds: 2 });
+        if (this.prompt) this.pizzaQueued = true;
+        else this.openPizza();
       } else if (it.kind === 'brick') {
         this.emit({ type: 'particles', kind: 'confetti', x: c.x, y: c.y, count: 6, speed: 60 });
       }
     }
+  }
+
+  private openPizza(): void {
+    this.pizzaQueued = false;
+    this.prompt = { id: 'pizza', t: 0, mode: 'dad-says-no', timeout: PROMPT.pizzaAuto };
+    this.sfx('prompt');
+    this.emit({ type: 'duck', amount: 0.5, seconds: 2 });
   }
 
   private goalCheck(): void {
@@ -662,7 +673,8 @@ export class Room {
 
   /** Items collected so far (for carrying across takes). */
   takenSet(): Set<number> {
-    return new Set(this.items.filter((i) => i.taken).map((i) => i.id));
+    // a queued pizza whose prompt never opened goes back on the floor for the next take
+    return new Set(this.items.filter((i) => i.taken && !(i.kind === 'pizza' && this.pizzaQueued)).map((i) => i.id));
   }
 
   get itemsTotal(): number {

@@ -102,7 +102,7 @@ export function createGameScene(s: Services, p: SceneParams): Scene {
   let tension = 0;
   let sniffT = 0;
   let stepT = 0;
-  /** The take whose caught line and scream subtitle are on screen (0 = none); text comes from s.t() at render. */
+  /** The room take whose caught line and scream subtitle are on screen (0 = none); text comes from s.t() at render. */
   let caughtTake = 0;
   /** Interpolation: positions at the previous step (sock, then machines), per room. */
   let prev: { room: unknown; pts: Vec2[] } | null = null;
@@ -184,8 +184,10 @@ export function createGameScene(s: Services, p: SceneParams): Scene {
         if (e.slice) say('game.pizza.no', e.x, e.y - 34);
         break;
       case 'scream':
+        // the recording follows the run's catches (takes 1-3, then 4); the text names the room's take, like the
+        // clapperboard did ("Take 2" after the TAKE 2 slate, never "Take 4")
         s.audio.scream(e.take);
-        caughtTake = e.take;
+        caughtTake = run.take;
         break;
       case 'duck':
         s.audio.duck(e.amount, e.seconds);
@@ -636,6 +638,7 @@ export function createGameScene(s: Services, p: SceneParams): Scene {
       levelCount: LEVELS.length,
       take: run.take,
       catches: run.catches,
+      caughtTake,
       score: run.score + r.itemScore,
       time: Math.round(run.time * 1000) / 1000,
       roomTime: Math.round(run.roomTime * 1000) / 1000,

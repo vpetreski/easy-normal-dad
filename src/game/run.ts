@@ -56,6 +56,8 @@ export class Run {
   private roomSeen = false;
   private winRequested = false;
   private carried = new Set<number>();
+  /** Events raised between steps (a pause-menu restart) are delivered with the next step. */
+  private pending: GameEvent[] = [];
 
   constructor(o: RunOptions) {
     this.levels = o.levels;
@@ -134,7 +136,9 @@ export class Run {
   /** Pause-menu restart: the current room from take 1 (items already found stay found, like between takes). */
   restartRoom(): void {
     if (!this.canRestart) return;
+    const before = this.events.length;
     this.bankTake();
+    this.pending.push(...this.events.splice(before));
     this.take = 1;
     this.roomTime = 0;
     this.roomSeen = false;
@@ -152,10 +156,13 @@ export class Run {
     this.room.promptsTotal = 0;
     this.roomSeen ||= this.room.seen;
     this.carried = this.room.takenSet();
+    // checked whenever prompts are banked: a clear, a catch (so also a Dad loss) or a restart
+    if (this.promptsAnswered >= 10) this.unlock('yes-man');
   }
 
   step(dt: number, input: InputFrame): void {
-    this.events = [];
+    this.events = this.pending;
+    this.pending = [];
     this.snapped = false;
     if (this.winRequested && this.phase !== 'clear' && this.phase !== 'reunion' && this.phase !== 'done' && this.phase !== 'lost') {
       this.winRequested = false;
@@ -263,7 +270,6 @@ export class Run {
     if (this.take === TAKES) this.unlock('take-four');
     if (r.itemsTotal > 0 && r.itemsFound === r.itemsTotal) this.unlock('lint-collector');
     if (!this.roomSeen) this.unlock('ghost-sock');
-    if (this.promptsAnswered >= 10) this.unlock('yes-man');
     this.events.push({ type: 'sfx', id: this.isFinalLevel ? 'reunion' : 'levelClear' });
     if (this.isFinalLevel) {
       this.events.push({ type: 'particles', kind: 'confetti', x: r.sock.x, y: r.sock.y, count: 80, speed: 260 });

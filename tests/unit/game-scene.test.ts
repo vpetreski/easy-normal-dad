@@ -115,3 +115,27 @@ describe('GameScene pause menu', () => {
     expect(pauseIds(s)).toEqual(expect.arrayContaining(['resume', 'quit']));
   });
 });
+
+describe('GameScene caught line', () => {
+  it('names the room take (what the clapperboard said), not the run-wide catch count', () => {
+    const { s, step, until } = start({ difficulty: 'normal', levelIndex: 0 });
+    until('play');
+    step(2);
+    s.bridge.caught!();
+    step();
+    expect(state(s).runPhase).toBe('caught');
+    expect((s.bridge.state!() as { caughtTake: number }).caughtTake).toBe(1);
+    until('play');
+    s.bridge.win!();
+    step();
+    until('play');
+    expect(state(s).levelIndex).toBe(1);
+    step(2);
+    s.bridge.caught!();
+    step();
+    const st = s.bridge.state!() as { caughtTake: number; catches: number; take: number };
+    expect(st.catches).toBe(2);
+    expect(st.take).toBe(1);
+    expect(st.caughtTake).toBe(1);
+  });
+});

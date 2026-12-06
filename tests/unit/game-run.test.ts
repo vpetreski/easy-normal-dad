@@ -217,6 +217,80 @@ describe('prompts', () => {
   });
 });
 
+describe('prompts: pizza queue, timer, yes-man', () => {
+  // the pizza tile sits at (12, 2) in SAFE
+  it('a pizza picked up during a Dad prompt waits until that prompt is answered', () => {
+    const run = new Run({ levels: [safe()], difficulty: 'dad', seed: 11 });
+    toPlay(run);
+    let t = 0;
+    while (!run.room.prompt && t < 40) { run.step(STEP, input()); t += STEP; }
+    const dad = run.room.prompt!;
+    expect(dad.mode).toBe('answer');
+    touch(run, 12, 2);
+    expect(run.room.prompt).toBe(dad); // not replaced
+    expect(run.room.pizzaQueued).toBe(true);
+    run.step(STEP, input({ yesPressed: true }));
+    run.step(STEP, input());
+    expect(run.room.prompt?.id).toBe('pizza');
+    expect(run.room.prompt?.mode).toBe('dad-says-no');
+    expect(run.room.nextPrompt).toBeGreaterThan(0);
+  });
+
+  it('the Dad prompt timer never stays spent: a new interval starts when a prompt opens', () => {
+    const run = new Run({ levels: [safe()], difficulty: 'dad', seed: 11 });
+    toPlay(run);
+    let t = 0;
+    while (!run.room.prompt && t < 40) { run.step(STEP, input()); t += STEP; }
+    expect(run.room.nextPrompt).toBeGreaterThanOrEqual(PROMPT.dadEveryMin);
+    // caught with the prompt open: the next take does not open one at once
+    run.requestCatch();
+    play(run, PHASE.caught + PHASE.clapper + 0.1);
+    toPlay(run);
+    expect(run.take).toBe(2);
+    expect(run.room.nextPrompt).toBeGreaterThan(1);
+    run.step(STEP, input());
+    expect(run.room.prompt).toBeNull();
+  });
+
+  it('a yes to "go faster" counts too, and yes-man is checked after a Dad loss', () => {
+    const run = new Run({ levels: [safe()], difficulty: 'dad', seed: 11 });
+    toPlay(run);
+    const room = run.room;
+    room.prompt = { id: 'faster', t: 0, mode: 'answer', timeout: PROMPT.timeout };
+    room.answerPrompt('yes');
+    expect(room.promptsYes).toBe(1);
+    expect(room.boostT).toBeGreaterThan(0);
+    // nine more yeses, then lose on Dad without clearing a room
+    for (let i = 0; i < 9; i++) {
+      room.prompt = { id: 'sock', t: 0, mode: 'answer', timeout: PROMPT.timeout };
+      room.answerPrompt('yes');
+    }
+    const unlocks: string[] = [];
+    for (let c = 0; c < 4; c++) {
+      toPlay(run);
+      run.requestCatch();
+      for (let i = 0; i < Math.round((PHASE.caught + 0.05) / STEP); i++) {
+        run.step(STEP, input());
+        for (const e of run.events) if (e.type === 'unlock') unlocks.push(e.id);
+      }
+    }
+    expect(run.promptsAnswered).toBeGreaterThanOrEqual(10);
+    expect(unlocks).toContain('yes-man');
+  });
+
+  it('achievements earned by a pause-menu restart reach the scene with the next step', () => {
+    const run = new Run({ levels: [safe()], difficulty: 'dad', seed: 11 });
+    toPlay(run);
+    for (let i = 0; i < 10; i++) {
+      run.room.prompt = { id: 'sock', t: 0, mode: 'answer', timeout: PROMPT.timeout };
+      run.room.answerPrompt('yes');
+    }
+    run.restartRoom();
+    run.step(STEP, input());
+    expect(run.events).toContainEqual({ type: 'unlock', id: 'yes-man' });
+  });
+});
+
 describe('prompts and dashing', () => {
   it('dashing (Space, Shift, pad A) never answers a Dad prompt; Y does', () => {
     const run = new Run({ levels: [safe()], difficulty: 'dad', seed: 11 });
