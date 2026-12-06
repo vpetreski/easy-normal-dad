@@ -32,8 +32,8 @@ export class Input {
     dashDown: false,
     dashCenter: { x: VIEW_W - 130, y: VIEW_H - 130 },
     dashRadius: 74,
-    pauseCenter: { x: VIEW_W - 44, y: 20 },
-    pauseRadius: 26,
+    pauseCenter: { x: VIEW_W - 42, y: 34 },
+    pauseRadius: 28,
   };
   /** Called on the first gesture of any kind (audio unlock). */
   onGesture: (() => void) | null = null;
@@ -80,7 +80,7 @@ export class Input {
     this.device = 'touch';
     this.touch.enabled = true;
     const t = this.touch;
-    if (Math.hypot(p.x - t.pauseCenter.x, p.y - t.pauseCenter.y) < t.pauseRadius + 10) {
+    if (Math.hypot(p.x - t.pauseCenter.x, p.y - t.pauseCenter.y) < t.pauseRadius + 22) {
       this.edges.add('pause');
       return;
     }
