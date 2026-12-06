@@ -67,7 +67,7 @@ No engine, no image files. TypeScript, Vite and one Canvas 2D context.
 - `tools/audio` — how the music was generated and mastered. `tools/film/capture.mjs` — deterministic gameplay
   capture (frames plus the game's own audio) for trailers.
 
-Tests: 126 unit tests (Vitest) and a Playwright suite across desktop, MacBook, iPhone (WebKit), Android and portrait.
+Tests: 149 unit tests (Vitest) and a Playwright suite across desktop, MacBook, iPhone (WebKit), Android and portrait.
 The bot clears every room on Easy and Normal in CI. On Dad, over ten seeds, it finished one full run.
 
 ## Credits
