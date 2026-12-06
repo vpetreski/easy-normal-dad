@@ -195,6 +195,7 @@ export const STRINGS: StringTable = {
   'win.best': { en: 'Best time', es: 'Mejor tiempo' },
   'win.newRecord': { en: 'New record!', es: '¡Récord nuevo!' },
   'win.dadLine': { en: 'This has never happened.', es: 'Esto nunca había pasado.' },
+  'win.dadLine.again': { en: 'Dad won {n} times. Nobody believes him.', es: 'Papá ganó {n} veces. Nadie le cree.' },
   'win.ending': { en: 'we are all tired', es: 'estamos todos cansados' },
   'win.endingReply': {
     en: 'Good place to stop. The game runs and everything is saved. If the adults are the tired ones, the two youngest people in the room could offer them a short head massage. No dependencies.',
@@ -220,6 +221,8 @@ export const STRINGS: StringTable = {
   'credits.socks': { en: 'No socks were harmed. One was washed.', es: 'Ninguna media salió herida. Una sí quedó lavada.' },
   'credits.pizza': { en: 'The pizza was not added to the game.', es: 'La pizza no se metió al juego.' },
   'credits.dad': { en: 'Dad has not won.', es: 'Papá no ha ganado.' },
+  'credits.dad.won': { en: 'Dad won once. Nobody believes him.', es: 'Papá ganó una vez. Nadie le cree.' },
+  'credits.dad.wonMany': { en: 'Dad won {n} times. Nobody believes him.', es: 'Papá ganó {n} veces. Nadie le cree.' },
   'credits.madeWith': { en: 'Made with Claude Code', es: 'Hecho con Claude Code' },
   'credits.github': { en: 'Open source on GitHub', es: 'Código abierto en GitHub' },
   'credits.url': { en: 'github.com/vpetreski/easy-normal-dad', es: 'github.com/vpetreski/easy-normal-dad' },

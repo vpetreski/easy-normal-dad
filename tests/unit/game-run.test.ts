@@ -208,6 +208,33 @@ describe('determinism and progress', () => {
     expect(progressAfterRun(p, { ...r, completed: false }, true).progress).toBe(p);
   });
 
+  it('only a full run sets a best time, counts a Dad win or earns hall-of-socks', () => {
+    const p: Progress = { best: { easy: 200, normal: 250, dad: null }, unlocked: { easy: 4, normal: 4, dad: 4 }, achievements: [], dadWins: 0, runs: 3 };
+    const r = { difficulty: 'dad' as const, time: 90, score: 1, takesUsed: 2, itemsFound: 1, itemsTotal: 2, promptsAnswered: 0, completed: true };
+    // a run started from a later room: nothing recorded, no "New record!"
+    const partial = progressAfterRun(p, { ...r, fullRun: false });
+    expect(partial.progress).toBe(p);
+    expect(partial.newRecord).toBe(false);
+    expect(partial.unlock).toEqual([]);
+    // the full run: the record, the Dad win and the full drawer
+    const full = progressAfterRun(p, { ...r, fullRun: true });
+    expect(full.newRecord).toBe(true);
+    expect(full.progress.best.dad).toBe(90);
+    expect(full.progress.dadWins).toBe(1);
+    expect(full.unlock).toEqual(['hall-of-socks']);
+    // a slower full run keeps the old best and is no record
+    const slower = progressAfterRun(full.progress, { ...r, time: 120, fullRun: true });
+    expect(slower.newRecord).toBe(false);
+    expect(slower.progress.best.dad).toBe(90);
+  });
+
+  it('the run result says whether the run started from the first room', () => {
+    const fromTop = new Run({ levels: [safe(), safe()], difficulty: 'normal' });
+    expect(fromTop.result().fullRun).toBe(true);
+    const later = new Run({ levels: [safe(), safe()], difficulty: 'normal', levelIndex: 1 });
+    expect(later.result().fullRun).toBe(false);
+  });
+
   it('a put() helper sanity check keeps maps 26 wide', () => {
     expect(put(SAFE, [[3, 3, 'c']])[3]!.length).toBe(26);
   });

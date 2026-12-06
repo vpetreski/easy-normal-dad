@@ -169,6 +169,10 @@ export interface RunResult {
   itemsTotal: number;
   promptsAnswered: number;
   completed: boolean;
+  /** The run started from the first room (only full runs set best times, Dad wins and hall-of-socks). */
+  fullRun?: boolean;
+  /** This run set a new best time (decided once, by progressAfterRun; the win scene only displays it). */
+  newRecord?: boolean;
 }
 
 // ───────────────────────────────────────────── audio

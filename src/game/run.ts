@@ -278,6 +278,7 @@ export class Run {
       itemsTotal: this.rooms.reduce((a, r) => a + r.itemsTotal, 0),
       promptsAnswered: this.promptsAnswered,
       completed: this.rooms.some((r) => r.levelIndex === this.levels.length - 1),
+      fullRun: this.startLevel === 0,
     };
   }
 }
@@ -289,19 +290,26 @@ export function progressAfterClear(p: Progress, d: Difficulty, levelIndex: numbe
   return { ...p, unlocked: { ...p.unlocked, [d]: next } };
 }
 
-/** Progress after a finished full run — pure. Returns the new progress and achievements it earns. */
-export function progressAfterRun(p: Progress, r: RunResult, fullRun: boolean): { progress: Progress; unlock: AchievementId[] } {
+/**
+ * Progress after a finished run — pure, and the one place that decides best times. Only a full run (started from
+ * the first room) can set a best time, count a Dad win or earn hall-of-socks. Returns the new progress, the
+ * achievements it earns and whether the run set a new record.
+ */
+export function progressAfterRun(
+  p: Progress, r: RunResult, fullRun = r.fullRun ?? false,
+): { progress: Progress; unlock: AchievementId[]; newRecord: boolean } {
   const unlock: AchievementId[] = [];
-  if (!r.completed) return { progress: p, unlock };
-  const best = { ...p.best };
-  if (fullRun && (best[r.difficulty] === null || r.time < best[r.difficulty]!)) best[r.difficulty] = r.time;
+  if (!r.completed || !fullRun) return { progress: p, unlock, newRecord: false };
+  const prev = p.best[r.difficulty];
+  const newRecord = r.time > 0 && (prev === null || r.time < prev);
+  const best = newRecord ? { ...p.best, [r.difficulty]: r.time } : p.best;
   const progress: Progress = {
     ...p,
     best,
-    dadWins: p.dadWins + (r.difficulty === 'dad' && fullRun ? 1 : 0),
+    dadWins: p.dadWins + (r.difficulty === 'dad' ? 1 : 0),
   };
-  if (fullRun && best.easy !== null && best.normal !== null && best.dad !== null) unlock.push('hall-of-socks');
-  return { progress, unlock };
+  if (best.easy !== null && best.normal !== null && best.dad !== null) unlock.push('hall-of-socks');
+  return { progress, unlock, newRecord };
 }
 
 /** Progress when a run starts from the first room. */

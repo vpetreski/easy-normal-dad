@@ -35,13 +35,9 @@ export function createWinScene(s: Services, p: SceneParams): Scene {
   let met = false, cheered = false;
   let scoreShown = 0;
 
-  // best time (idempotent: the game may already have saved it)
-  const prevBest = s.progress.best[r.difficulty];
-  const newRecord = r.completed && r.time > 0 && (prevBest === null || r.time <= prevBest + 1e-6);
-  if (newRecord && prevBest !== r.time) {
-    s.saveProgress({ ...s.progress, best: { ...s.progress.best, [r.difficulty]: r.time } });
-  }
-  const best = newRecord ? r.time : prevBest;
+  // display only: the game scene already saved the progress (progressAfterRun decides records)
+  const newRecord = r.newRecord === true;
+  const best = s.progress.best[r.difficulty];
 
   const continueBtn: Rect = { x: CARD.x + CARD.w / 2 - 140, y: CARD.y + CARD.h - 100, w: 280, h: 84 };
   const creditsBtn: Rect = { x: TERM.x + TERM.w - 320, y: TERM.y + TERM.h + 26, w: 320, h: 84 };
@@ -228,7 +224,10 @@ export function createWinScene(s: Services, p: SceneParams): Scene {
       ctx.restore();
     });
     if (r.difficulty === 'dad') {
-      drawText(ctx, t('win.dadLine'), CARD.x + CARD.w / 2, CARD.y + 450, { size: 26, weight: 700, align: 'center', color: C.pink });
+      // the first Dad win "has never happened"; after that the line counts, like the menu sticker
+      const wins = s.progress.dadWins;
+      const line = wins >= 2 ? t('win.dadLine.again', { n: wins }) : t('win.dadLine');
+      drawText(ctx, line, CARD.x + CARD.w / 2, CARD.y + 450, { size: 26, weight: 700, align: 'center', color: C.pink });
     }
     drawButton(ctx, continueBtn, t('ui.continue'), { focused: nav.isFocused('continue'), t: time, pressed: nav.pressed('continue') }, { primary: true, accent: C.pink });
     if (newRecord) drawRibbon(ctx);

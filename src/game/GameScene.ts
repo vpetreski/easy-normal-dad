@@ -217,11 +217,10 @@ export function createGameScene(s: Services, p: SceneParams): Scene {
     stopLoops(0.5);
     const result = run.result();
     if (result.completed) {
-      const full = run.startLevel === 0;
-      const { progress, unlock } = progressAfterRun(s.progress, result, full);
+      const { progress, unlock, newRecord } = progressAfterRun(s.progress, result);
       s.saveProgress(progress);
       for (const id of unlock) s.unlock(id);
-      s.goto('win', { result });
+      s.goto('win', { result: { ...result, newRecord } });
     } else s.goto('menu');
   };
 

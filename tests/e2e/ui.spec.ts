@@ -124,13 +124,14 @@ test('win → results → ending → credits → menu, with a result', async ({ 
   await page.goto('/?debug');
   await page.waitForFunction(() => (window as unknown as { __END__?: unknown }).__END__ !== undefined);
   await page.evaluate(() => (window as unknown as { __END__: { goto(s: string, p: unknown): void } }).__END__.goto('win', {
-    result: { difficulty: 'dad', time: 400, score: 5000, takesUsed: 2, itemsFound: 30, itemsTotal: 40, promptsAnswered: 4, completed: true },
+    result: { difficulty: 'dad', time: 400, score: 5000, takesUsed: 2, itemsFound: 30, itemsTotal: 40, promptsAnswered: 4, completed: true, fullRun: true, newRecord: true },
   }));
   await page.waitForTimeout(1300);
   await page.keyboard.press('Enter'); // skip the cinematic
   await page.waitForFunction(() => (window as unknown as { __END__: Hooks }).__END__.state()?.phase === 'results');
   expect((await state(page))?.newRecord).toBe(true);
-  expect(await page.evaluate(() => (JSON.parse(localStorage.getItem('end.progress.v1') ?? '{}') as { best?: { dad?: number } }).best?.dad)).toBe(400);
+  // the win scene only displays: saving the best time is the game scene's job (progressAfterRun)
+  expect(await page.evaluate(() => (JSON.parse(localStorage.getItem('end.progress.v1') ?? '{}') as { best?: { dad?: number | null } }).best?.dad ?? null)).toBeNull();
   await page.waitForTimeout(600);
   await page.keyboard.press('Enter');
   await page.waitForFunction(() => (window as unknown as { __END__: Hooks }).__END__.state()?.phase === 'ending');

@@ -27,6 +27,10 @@ export function createCreditsScene(s: Services, _p: SceneParams): Scene {
   let time = 0;
   let device: Device = s.touch.enabled ? 'touch' : initialDevice();
   const out = new Outro(0.5);
+  const dadLine = () => {
+    const n = s.progress.dadWins;
+    return n <= 0 ? t('credits.dad') : n === 1 ? t('credits.dad.won') : s.t('credits.dad.wonMany', { n });
+  };
   const entries = (): Entry[] => [
     { kind: 'title', text: t('credits.title') },
     { kind: 'sub', text: t('credits.tagline') },
@@ -41,7 +45,7 @@ export function createCreditsScene(s: Services, _p: SceneParams): Scene {
     { kind: 'line', text: t('credits.takes') },
     { kind: 'line', text: t('credits.socks') },
     { kind: 'line', text: t('credits.pizza') },
-    { kind: 'line', text: t('credits.dad') },
+    { kind: 'line', text: dadLine() },
     { kind: 'gap', h: 90 },
     { kind: 'big', text: t('credits.madeWith'), color: C.orange },
     { kind: 'sub', text: t('credits.github') },
