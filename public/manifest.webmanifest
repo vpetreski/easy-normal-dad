@@ -1,0 +1,11 @@
+{
+  "name": "Easy, Normal, Dad",
+  "short_name": "Easy Normal Dad",
+  "description": "A sock looks for its other sock. The washing machine is the bad guy.",
+  "start_url": "/",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#0b0a10",
+  "theme_color": "#0b0a10",
+  "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

@@ -1,0 +1,6 @@
+html, body { margin: 0; height: 100%; background: #0b0a10; overflow: hidden; overscroll-behavior: none; }
+body { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+#app { position: fixed; inset: 0; }
+#game { position: absolute; outline: none; image-rendering: auto; }
+#loading { position: fixed; inset: 0; display: grid; place-items: center; color: #ff8fc7; font: 600 20px Fredoka, system-ui, sans-serif; letter-spacing: .04em; }
+noscript { color: #fff; font: 16px system-ui; display: block; padding: 2rem; }
