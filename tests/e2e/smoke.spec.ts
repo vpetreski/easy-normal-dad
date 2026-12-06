@@ -13,3 +13,12 @@ test('boots, reaches the menu and starts a game without console errors', async (
   await page.waitForTimeout(500);
   expect(errors).toEqual([]);
 });
+
+test('the loading line speaks the saved language', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop', 'one project is enough');
+  await page.addInitScript(() => localStorage.setItem('end.settings.v1', JSON.stringify({ lang: 'es' })));
+  // hold the fonts so boot waits (bounded at 2.5 s) with the loading line on screen
+  await page.route('**/*.woff2', () => { /* never answered */ });
+  await page.goto('/?debug', { waitUntil: 'domcontentloaded' });
+  await expect(page.locator('#loading')).toHaveText('cargando la ropa sucia…');
+});
