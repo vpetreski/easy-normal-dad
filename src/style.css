@@ -1,6 +1,52 @@
-html, body { margin: 0; height: 100%; background: #0b0a10; overflow: hidden; overscroll-behavior: none; }
-body { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+html, body {
+  margin: 0;
+  height: 100%;
+  height: 100dvh;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background: #0b0a10;
+}
+body {
+  position: fixed;
+  inset: 0;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+  /* the letterbox: a quiet laundry-night backdrop instead of black bars */
+  background:
+    radial-gradient(1200px 700px at 50% 50%, rgba(255, 127, 191, 0.10), transparent 70%),
+    radial-gradient(800px 500px at 15% 85%, rgba(90, 160, 255, 0.10), transparent 70%),
+    repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.018) 0 18px, transparent 18px 36px),
+    #0b0a10;
+}
 #app { position: fixed; inset: 0; }
-#game { position: absolute; outline: none; image-rendering: auto; }
-#loading { position: fixed; inset: 0; display: grid; place-items: center; color: #ff8fc7; font: 600 20px Fredoka, system-ui, sans-serif; letter-spacing: .04em; }
+#game { position: absolute; outline: none; border-radius: 6px; box-shadow: 0 20px 80px rgba(0, 0, 0, 0.55); }
+#loading {
+  position: fixed; inset: 0; display: grid; place-items: center;
+  color: #ff8fc7; font: 600 20px Fredoka, system-ui, sans-serif; letter-spacing: .04em;
+}
 noscript { color: #fff; font: 16px system-ui; display: block; padding: 2rem; }
+
+/* Portrait on a phone: the rooms are landscape, so ask for a turn (the game pauses itself). */
+#rotate {
+  position: fixed; inset: 0; z-index: 10; display: none;
+  flex-direction: column; align-items: center; justify-content: center; gap: 22px;
+  background: radial-gradient(600px 600px at 50% 40%, #2a1f3d, #0b0a10 70%);
+  color: #fff; text-align: center; padding: env(safe-area-inset-top) 32px env(safe-area-inset-bottom);
+  font-family: Fredoka, system-ui, sans-serif;
+}
+#rotate .phone {
+  width: 92px; height: 160px; border: 6px solid #ff8fc7; border-radius: 22px; position: relative;
+  animation: turn 2.4s cubic-bezier(.65, 0, .35, 1) infinite;
+}
+#rotate .phone svg { position: absolute; inset: 0; margin: auto; width: 54px; height: 54px; }
+#rotate h1 { margin: 0; font-weight: 700; font-size: 28px; color: #ff8fc7; }
+#rotate p { margin: 0; font-weight: 500; font-size: 18px; opacity: .85; max-width: 22em; line-height: 1.35; }
+@keyframes turn { 0%, 25% { transform: rotate(0); } 55%, 100% { transform: rotate(-90deg); } }
+@media (prefers-reduced-motion: reduce) { #rotate .phone { animation: none; transform: rotate(-90deg); } }
+@media (orientation: portrait) and (pointer: coarse) {
+  #rotate { display: flex; }
+}

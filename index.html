@@ -4,6 +4,12 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
     <meta name="theme-color" content="#0b0a10" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Easy Normal Dad" />
+    <meta name="format-detection" content="telephone=no" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <title>Easy, Normal, Dad — a sock looks for its other sock</title>
     <meta name="description" content="A browser game: a pink sock with a bear looks for its other sock while the washing machine hunts it. Difficulty: Easy, Normal, Dad." />
     <meta property="og:title" content="Easy, Normal, Dad" />
@@ -17,6 +23,11 @@
   <body>
     <div id="app"></div>
     <div id="loading">loading the laundry…</div>
+    <div id="rotate" role="dialog" aria-live="polite">
+      <div class="phone"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M24 8h16v26c0 3 2 5 5 7l6 4c4 3 4 9 0 12-3 2-6 2-9 0l-14-9c-3-2-4-5-4-8z" fill="#ff7fbf"/><rect x="24" y="8" width="16" height="7" fill="#fff" opacity=".9"/><circle cx="32" cy="28" r="4" fill="#7a4b2a"/></svg></div>
+      <h1 data-en="Turn your phone" data-es="Volteá el celular, pues">Turn your phone</h1>
+      <p data-en="The washing machine needs room to chase you. Landscape, please." data-es="La lavadora necesita espacio pa' perseguirte. De lado, porfa.">The washing machine needs room to chase you. Landscape, please.</p>
+    </div>
     <noscript>Easy, Normal, Dad needs JavaScript. The washing machine does not.</noscript>
     <script type="module" src="/src/main.ts"></script>
   </body>

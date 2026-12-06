@@ -23,16 +23,38 @@ export class Screen {
     this.ctx = ctx;
     this.resize();
     addEventListener('resize', () => this.resize());
+    addEventListener('orientationchange', () => setTimeout(() => this.resize(), 120));
+    window.visualViewport?.addEventListener('resize', () => this.resize());
     matchMedia?.(`(resolution: ${devicePixelRatio}dppx)`).addEventListener?.('change', () => this.resize());
   }
 
+  /** Safe-area insets (iPhone notch / Dynamic Island / home indicator), read from CSS env() via a probe. */
+  private insets(): { t: number; r: number; b: number; l: number } {
+    let probe = document.getElementById('safe-probe');
+    if (!probe) {
+      probe = document.createElement('div');
+      probe.id = 'safe-probe';
+      probe.style.cssText =
+        'position:fixed;inset:0;pointer-events:none;visibility:hidden;' +
+        'padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';
+      document.body.appendChild(probe);
+    }
+    const cs = getComputedStyle(probe);
+    const px = (v: string) => parseFloat(v) || 0;
+    return { t: px(cs.paddingTop), r: px(cs.paddingRight), b: px(cs.paddingBottom), l: px(cs.paddingLeft) };
+  }
+
   resize(): void {
-    const w = innerWidth, h = innerHeight;
+    const vv = window.visualViewport;
+    const vw = vv ? vv.width : innerWidth, vh = vv ? vv.height : innerHeight;
+    const ins = this.insets();
+    // Landscape phones: keep the picture clear of the Dynamic Island and the home indicator.
+    const w = Math.max(1, vw - ins.l - ins.r), h = Math.max(1, vh - ins.t - ins.b);
     this.dpr = Math.min(3, devicePixelRatio || 1);
     this.scale = Math.min(w / VIEW_W, h / VIEW_H);
     const cssW = Math.floor(VIEW_W * this.scale), cssH = Math.floor(VIEW_H * this.scale);
-    this.offX = Math.floor((w - cssW) / 2);
-    this.offY = Math.floor((h - cssH) / 2);
+    this.offX = Math.floor(ins.l + (w - cssW) / 2);
+    this.offY = Math.floor(ins.t + (h - cssH) / 2);
     Object.assign(this.canvas.style, {
       width: `${cssW}px`, height: `${cssH}px`, left: `${this.offX}px`, top: `${this.offY}px`,
     });
