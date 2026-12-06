@@ -1,0 +1,10 @@
+{
+  "title": {"take": "title-xl-turbo-text2music-s15.wav"},
+  "laundry": {"take": "laundry-xl-turbo-text2music-s23.wav"},
+  "house": {"take": "house-xl-turbo-text2music-s23.wav"},
+  "office": {"take": "office-xl-turbot15-cover80-s63.wav"},
+  "dad": {"take": "dad-xl-turbot15-cover80-s63.wav", "bars": 40},
+  "boss": {"take": "boss-xl-turbot15-cover80-s63.wav"},
+  "victory": {"take": "victory-xl-turbo-text2music-s54.wav"},
+  "credits": {"take": "credits-xl-turbot15-cover50-s61.wav"}
+}
