@@ -18,6 +18,21 @@ async function boot(): Promise<void> {
     ]),
     new Promise((r) => setTimeout(r, 2500)),
   ]);
+  // Portrait phones get the turn-your-phone card; the game scene pauses while body[data-portrait="1"].
+  const portrait = matchMedia('(orientation: portrait) and (pointer: coarse)');
+  const syncPortrait = () => {
+    document.body.dataset.portrait = portrait.matches ? '1' : '0';
+    let lang = 'en';
+    try {
+      lang = (JSON.parse(localStorage.getItem('end.settings.v1') ?? '{}') as { lang?: string }).lang
+        ?? (navigator.language.toLowerCase().startsWith('es') ? 'es' : 'en');
+    } catch { /* default */ }
+    document.querySelectorAll<HTMLElement>('#rotate [data-en]').forEach((el) => {
+      el.textContent = el.dataset[lang === 'es' ? 'es' : 'en'] ?? el.textContent;
+    });
+  };
+  portrait.addEventListener('change', syncPortrait);
+  syncPortrait();
   const app = new App(root);
   app.start();
   document.getElementById('loading')?.remove();
