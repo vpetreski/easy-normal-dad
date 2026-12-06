@@ -4,7 +4,7 @@ import type { InputFrame, Rect, RunResult, Scene, SceneParams, Services, SockPos
 import { VIEW_H, VIEW_W } from '../contracts';
 import { clamp, easeInOutCubic, easeOutBack, easeOutCubic, lerp } from '../engine/math';
 import {
-  FocusNav, Outro, Terminal, UI_COLORS as C, drawBackdrop, drawButton, drawFade, drawHeart, drawPanel, drawText,
+  FocusNav, Outro, Terminal, UI_COLORS as C, drawBackdrop, drawButton, drawFade, drawHeart, drawPanel, drawSockIcon, drawText,
   formatScore, formatTime, roundRect, syncTheme,
 } from '../ui';
 import { CelebrationParticles, drawBigSock } from '../ui/artbridge';
@@ -254,6 +254,18 @@ export function createWinScene(s: Services, p: SceneParams): Scene {
     ctx.fillStyle = 'rgba(8,6,14,0.5)';
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
     term.render(ctx, TERM, { title: t('title.window'), fontSize: 22, cursor: true });
+    // the two socks, done for the day, leaning on each other
+    const sway = reducedMotion() ? 0 : Math.sin(time * 1.2) * 2;
+    ctx.fillStyle = 'rgba(0,0,0,0.3)';
+    ctx.beginPath();
+    ctx.ellipse(300, 668, 80, 11, 0, 0, Math.PI * 2);
+    ctx.fill();
+    drawSockIcon(ctx, 272, 620 + sway, 84, { angle: 0.14, blink: true });
+    drawSockIcon(ctx, 328, 620 - sway, 84, { twin: true, angle: -0.14, blink: true });
+    for (let i = 0; i < 3; i++) {
+      const z = reducedMotion() ? i / 3 : (time * 0.35 + i / 3) % 1;
+      drawText(ctx, 'z', 340 + z * 26, 560 - z * 50, { size: 16 + z * 8, weight: 700, color: dimInk(), alpha: 1 - z });
+    }
     if (term.idle) {
       drawButton(ctx, creditsBtn, t('win.toCredits'), { focused: nav.isFocused('credits'), t: time, pressed: nav.pressed('credits') }, { primary: true, accent: C.yellow });
     }

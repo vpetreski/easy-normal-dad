@@ -287,11 +287,11 @@ export function createMenuScene(s: Services, _p: SceneParams): Scene {
       drawText(ctx, t('menu.unlocked', { n: Math.min(LEVELS.length, unlocked + 1), total: LEVELS.length }), r.x + r.w - 24, r.y + r.h - 22, { size: 16, color: C.mint, align: 'right' });
     }
     ctx.restore();
-    if (d === 'dad') drawSticker(ctx, r, lift, scale);
     if (focused) {
       const fr = { x: r.x + r.w / 2 - (r.w * scale) / 2, y: r.y + r.h / 2 + lift - (r.h * scale) / 2, w: r.w * scale, h: r.h * scale };
       drawFocusRing(ctx, fr, time, 22);
     }
+    if (d === 'dad') drawSticker(ctx, r, lift, scale);
   }
 
   function drawSticker(ctx: CanvasRenderingContext2D, r: Rect, lift: number, scale: number): void {
