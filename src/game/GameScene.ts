@@ -113,6 +113,8 @@ export function createGameScene(s: Services, p: SceneParams): Scene {
   let introSnapped = false;
   let finished = false;
   let hintT = 0;
+  /** From the reunion on the machine loops stay off for good (ensureLoops must not bring the rumble back). */
+  let loopsOff = false;
 
   const lang = () => s.settings.lang;
   const level = () => run.level;
@@ -130,7 +132,15 @@ export function createGameScene(s: Services, p: SceneParams): Scene {
     loops = { washer: null, dryer: null, room: null };
   };
 
+  /** No machine loops once the room is over: clear, reunion, lost, done (and for good from the reunion on). */
+  const loopsAllowed = () =>
+    !loopsOff && run.phase !== 'clear' && run.phase !== 'reunion' && run.phase !== 'lost' && run.phase !== 'done';
+
   const ensureLoops = () => {
+    if (!loopsAllowed()) {
+      if (loops.washer || loops.dryer) stopLoops(0.6);
+      return;
+    }
     const r = room();
     if (loops.room === r) return;
     stopLoops(0.2);
@@ -220,6 +230,7 @@ export function createGameScene(s: Services, p: SceneParams): Scene {
   const finish = () => {
     if (finished) return;
     finished = true;
+    loopsOff = true;
     stopLoops(0.5);
     const result = run.result();
     if (result.completed) {
@@ -313,9 +324,11 @@ export function createGameScene(s: Services, p: SceneParams): Scene {
       if (run.phase === 'intro') introSnapped = false;
       if (run.phase === 'clear' || run.phase === 'reunion') {
         s.saveProgress(progressAfterClear(s.progress, difficulty, levelBefore, LEVELS.length));
-        if (run.phase === 'reunion') stopLoops(1);
+        if (run.phase === 'reunion') {
+          loopsOff = true;
+          stopLoops(1);
+        }
       }
-      if (run.phase === 'wrap') say(difficulty === 'dad' ? 'game.lost' : 'game.wrap', room().sock.x, room().sock.y - 40);
       if (run.phase === 'play' && phaseBefore !== 'play') caughtTake = 0;
     }
     if (run.levelIndex !== levelBefore) onLevel();
