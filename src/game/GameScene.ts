@@ -2,7 +2,7 @@
 // y-sorted furniture/sock/machines, particles, lighting, film look, HUD, touch controls and overlays.
 import type {
   Furniture, HudState, InputFrame, LightDef, LoopHandle, MusicId, PermissionPromptSpec, Rect, Scene, SceneParams,
-  Services, SockPose, Take,
+  RoomTheme, Services, SockPose, Take, Vec2,
 } from '../contracts';
 import { ROOM_X, ROOM_Y, TILE, VIEW_W } from '../contracts';
 import * as artModule from '../art';
@@ -19,12 +19,16 @@ import { PHASE } from './tuning';
 import './strings';
 
 const { art } = artModule;
-type DoorFn = (ctx: CanvasRenderingContext2D, f: Furniture, open: boolean) => void;
-type RadiatorFn = (ctx: CanvasRenderingContext2D, rect: Rect, broken: boolean) => void;
-const extra = artModule as unknown as { drawDoor?: DoorFn; drawRadiator?: RadiatorFn };
+// Art extras beyond ArtApi (src/art/index.ts); feature-checked so the scene also runs against a bare ArtApi.
+type DoorFn = (ctx: CanvasRenderingContext2D, f: Furniture, open: number, theme?: RoomTheme) => void;
+type RadiatorFn = (ctx: CanvasRenderingContext2D, rect: Rect, broken: number) => void;
+type PuddleFn = (ctx: CanvasRenderingContext2D, x: number, y: number, size: number, t: number) => void;
+type SliceFn = (ctx: CanvasRenderingContext2D, x: number, y: number, size: number, angle?: number) => void;
+const extra = artModule as unknown as { drawDoor?: DoorFn; drawRadiator?: RadiatorFn; drawPuddle?: PuddleFn; drawPizzaSlice?: SliceFn };
 
 interface Floater {
-  text: string;
+  /** i18n key: translated at render time so a language switch mid-game applies at once. */
+  key: string;
   x: number;
   y: number;
   t: number;
@@ -52,7 +56,9 @@ function drawFloorDetail(ctx: CanvasRenderingContext2D, map: string[], t: number
     for (let tx = 0; tx < row.length; tx++) {
       const c = row[tx];
       const x = ROOM_X + tx * TILE, y = ROOM_Y + ty * TILE;
-      if (c === '~') {
+      if (c === '~' && extra.drawPuddle) {
+        extra.drawPuddle(ctx, x + TILE / 2, y + TILE / 2, TILE * 1.05, t + tx * 0.7 + ty * 0.3);
+      } else if (c === '~') {
         ctx.fillStyle = 'rgba(96, 150, 210, 0.45)';
         ctx.beginPath();
         ctx.ellipse(x + TILE / 2, y + TILE / 2, TILE * 0.55, TILE * 0.42, (tx * 7 + ty) % 3 * 0.3, 0, Math.PI * 2);
@@ -96,8 +102,13 @@ export function createGameScene(s: Services, p: SceneParams): Scene {
   let tension = 0;
   let sniffT = 0;
   let stepT = 0;
-  let caughtLine = '';
-  let subtitle = '';
+  /** The take whose caught line and scream subtitle are on screen (0 = none); text comes from s.t() at render. */
+  let caughtTake = 0;
+  /** Interpolation: positions at the previous step (sock, then machines), per room. */
+  let prev: { room: unknown; pts: Vec2[] } | null = null;
+  let doorAnim = 0;
+  let pauseRequested = false;
+  let wallsCache: { level: number; walls: boolean[][] } | null = null;
   let lastLevel = -1;
   let introSnapped = false;
   let finished = false;
@@ -138,7 +149,7 @@ export function createGameScene(s: Services, p: SceneParams): Scene {
   };
 
   const say = (key: string, x: number, y: number, slice = false) => {
-    floaters.push({ text: s.t(key), x: x + ROOM_X, y: y + ROOM_Y, t: 0, slice });
+    floaters.push({ key, x: x + ROOM_X, y: y + ROOM_Y, t: 0, slice });
   };
 
   const handle = (e: GameEvent) => {
@@ -164,8 +175,7 @@ export function createGameScene(s: Services, p: SceneParams): Scene {
         break;
       case 'scream':
         s.audio.scream(e.take);
-        subtitle = s.t('game.caught.sub', { n: e.take });
-        caughtLine = s.t(`game.caught.${e.take}`);
+        caughtTake = e.take;
         break;
       case 'duck':
         s.audio.duck(e.amount, e.seconds);
@@ -255,7 +265,11 @@ export function createGameScene(s: Services, p: SceneParams): Scene {
   const update = (dt: number, input: InputFrame) => {
     t += dt;
     onLevel();
-    if (typeof document !== 'undefined' && document.hidden && !paused && run.phase === 'play') paused = new PauseMenu(s);
+    // pause when the tab is hidden (visibilitychange), when the phone turns to portrait, or when the app asks
+    const portrait = typeof document !== 'undefined' && document.body?.dataset.portrait === '1';
+    const hidden = typeof document !== 'undefined' && document.hidden;
+    if ((pauseRequested || portrait || hidden) && !paused && run.phase !== 'done') paused = new PauseMenu(s);
+    pauseRequested = false;
     if (paused) {
       const r = paused.update(dt, input);
       if (r === 'resume') paused = null;
@@ -276,6 +290,8 @@ export function createGameScene(s: Services, p: SceneParams): Scene {
       s.audio.sfx('uiBack');
       return;
     }
+    const r0 = room();
+    prev = { room: r0, pts: [{ x: r0.sock.x, y: r0.sock.y }, ...r0.machines.map((m) => ({ x: m.x, y: m.y }))] };
     const frame = bot ? bot.frame(run) : input;
     if (run.phase === 'play') syncPrompt(dt, frame);
     const phaseBefore = run.phase;
@@ -295,11 +311,12 @@ export function createGameScene(s: Services, p: SceneParams): Scene {
         if (run.phase === 'reunion') stopLoops(1);
       }
       if (run.phase === 'wrap') say(difficulty === 'dad' ? 'game.lost' : 'game.wrap', room().sock.x, room().sock.y - 40);
-      if (run.phase === 'play' && phaseBefore === 'clapper') caughtLine = '';
+      if (run.phase === 'play' && phaseBefore !== 'play') caughtTake = 0;
     }
     if (run.levelIndex !== levelBefore) onLevel();
     if (run.phase === 'done') finish();
     particles.update(dt);
+    doorAnim = room().doorOpen ? Math.min(1, doorAnim + dt * 2.5) : 0;
     for (const f of floaters) f.t += dt;
     for (let i = floaters.length - 1; i >= 0; i--) if (floaters[i]!.t > (floaters[i]!.slice ? 2.6 : 2)) floaters.splice(i, 1);
     shake = Math.max(0, shake - dt * 40);
@@ -316,7 +333,21 @@ export function createGameScene(s: Services, p: SceneParams): Scene {
 
   // ───────────────────────────── rendering
 
-  const walls = (): boolean[][] => level().map.map((r) => [...r].map((c) => c === '#' || c === 'E'));
+  // built once per level: the art caches the floor on this array's identity (the exit stays a wall; the door
+  // piece is drawn over it)
+  const walls = (): boolean[][] => {
+    if (!wallsCache || wallsCache.level !== run.levelIndex)
+      wallsCache = { level: run.levelIndex, walls: level().map.map((r) => [...r].map((c) => c === '#' || c === 'E')) };
+    return wallsCache.walls;
+  };
+
+  /** Render position between the last two steps (smooth at 120 Hz); no blending across a reset or a teleport. */
+  const lerpPos = (i: number, x: number, y: number, alpha: number): Vec2 => {
+    const p = prev && prev.room === room() ? prev.pts[i] : undefined;
+    if (!p || Math.hypot(p.x - x, p.y - y) > 40) return { x, y };
+    return { x: p.x + (x - p.x) * alpha, y: p.y + (y - p.y) * alpha };
+  };
+  let alphaNow = 1;
 
   const hint = (): string | undefined => {
     const r = room();
@@ -362,8 +393,9 @@ export function createGameScene(s: Services, p: SceneParams): Scene {
 
   const sockPose = (): SockPose => {
     const sk = room().sock;
+    const p = lerpPos(0, sk.x, sk.y, alphaNow);
     return {
-      x: sk.x + ROOM_X, y: sk.y + ROOM_Y, angle: sk.angle, vx: sk.vx, vy: sk.vy, t: sk.t, dashing: sk.dashT > 0,
+      x: p.x + ROOM_X, y: p.y + ROOM_Y, angle: sk.angle, vx: sk.vx, vy: sk.vy, t: sk.t, dashing: sk.dashT > 0,
       hidden: sk.hidden, scared: sk.scared, caught: sk.caught || run.phase === 'caught', variant: 'hero',
       happy: run.phase === 'reunion',
     };
@@ -376,9 +408,9 @@ export function createGameScene(s: Services, p: SceneParams): Scene {
     // the door in the wall, then rugs
     lv.furniture.forEach((f) => {
       if (f.kind === 'door') {
-        if (extra.drawDoor) extra.drawDoor(ctx, f, r.doorOpen);
+        if (extra.drawDoor) extra.drawDoor(ctx, f, doorAnim, lv.theme);
         else art.drawFurniture(ctx, f, lv.theme, t);
-        if (r.doorOpen) {
+        if (r.doorOpen && !extra.drawDoor) {
           ctx.fillStyle = 'rgba(255, 214, 140, 0.35)';
           ctx.fillRect(ROOM_X + f.x * TILE, ROOM_Y + f.y * TILE, f.w * TILE, f.h * TILE);
         }
@@ -400,9 +432,9 @@ export function createGameScene(s: Services, p: SceneParams): Scene {
         y: (f.y + f.h) * TILE,
         draw: () => {
           if (i === r.grid.radiator && extra.drawRadiator) {
-            extra.drawRadiator(ctx, { x: ROOM_X + f.x * TILE, y: ROOM_Y + f.y * TILE, w: f.w * TILE, h: f.h * TILE }, r.radiatorBroken);
+            extra.drawRadiator(ctx, { x: ROOM_X + f.x * TILE, y: ROOM_Y + f.y * TILE, w: f.w * TILE, h: f.h * TILE }, r.radiatorBroken ? 1 : clamp(r.washer.hits / 3, 0, 1));
           } else if (!(i === r.grid.radiator && r.radiatorBroken)) art.drawFurniture(ctx, f, lv.theme, t);
-          if (i === r.grid.radiator) {
+          if (i === r.grid.radiator && !extra.drawRadiator) {
             // dents, one per hit
             ctx.fillStyle = 'rgba(20, 16, 30, 0.55)';
             for (let k = 0; k < r.washer.hits; k++) {
@@ -414,29 +446,32 @@ export function createGameScene(s: Services, p: SceneParams): Scene {
         },
       });
     });
-    for (const m of r.machines) {
+    r.machines.forEach((m, mi) => {
+      const mp = lerpPos(mi + 1, m.x, m.y, alphaNow);
       draws.push({
-        y: m.y + m.r,
+        y: mp.y + m.r,
         draw: () => art.drawMachine(ctx, {
-          kind: m.kind, x: m.x + ROOM_X, y: m.y + ROOM_Y, angle: m.angle, state: m.state, stateT: m.stateT, t: m.t,
+          kind: m.kind, x: mp.x + ROOM_X, y: mp.y + ROOM_Y, angle: m.angle, state: m.state, stateT: m.stateT, t: m.t,
           rage: m.rage, boss: m.boss || undefined, health: m.boss ? clamp(1 - m.hits / 3, 0, 1) : undefined,
         }),
       });
-    }
+    });
     const pair = r.grid.pair;
     if (pair && r.pairVisible) {
       const c = tileCenter(pair.tx, pair.ty);
       draws.push({
         y: c.y + 15,
         draw: () => art.drawSock(ctx, {
-          x: c.x + ROOM_X, y: c.y + ROOM_Y, angle: Math.PI, vx: 0, vy: 0, t: t + 1.3, dashing: false, hidden: false,
+          // the pair faces the hero
+          x: c.x + ROOM_X, y: c.y + ROOM_Y, angle: Math.atan2(r.sock.y - c.y, r.sock.x - c.x), vx: 0, vy: 0, t: t + 1.3, dashing: false, hidden: false,
           scared: 0, caught: false, variant: 'pair', happy: run.phase === 'reunion',
         }),
       });
     }
     const sk = r.sock;
+    const skp = lerpPos(0, sk.x, sk.y, alphaNow);
     const under = sk.hidden ? r.hideableUnder(sk) : -1;
-    const sy = under >= 0 ? (lv.furniture[under]!.y + lv.furniture[under]!.h) * TILE + 1 : sk.y + 15;
+    const sy = under >= 0 ? (lv.furniture[under]!.y + lv.furniture[under]!.h) * TILE + 1 : skp.y + 15;
     draws.push({ y: sy, draw: () => art.drawSock(ctx, sockPose()) });
     draws.sort((a, b) => a.y - b.y);
     for (const d of draws) d.draw();
@@ -447,12 +482,12 @@ export function createGameScene(s: Services, p: SceneParams): Scene {
     if (ex && r.doorOpen) lights.push({ x: ex.tx + 0.5, y: ex.ty + 0.5, radius: 3, color: '#ffd48a', intensity: 0.8, kind: 'lamp' });
     if (pair && r.pairVisible) lights.push({ x: pair.tx + 0.5, y: pair.ty + 0.5, radius: 2.5, color: '#ff9fd0', intensity: 0.7, kind: 'lamp' });
     const dark = clamp(lv.darkness[difficulty] - (s.settings.highContrast ? 0.15 : 0), 0, 1);
-    art.drawLighting(ctx, lights, dark, t, { x: sk.x + ROOM_X, y: sk.y + ROOM_Y });
+    art.drawLighting(ctx, lights, dark, t, { x: skp.x + ROOM_X, y: skp.y + ROOM_Y });
     // Easy: the sniff arrow points the way
     if (difficulty === 'easy' && run.phase === 'play' && !sk.hidden) {
       const a = r.sniffAngle();
       if (a !== null) {
-        const ax = sk.x + ROOM_X + Math.cos(a) * 34, ay = sk.y + ROOM_Y + Math.sin(a) * 34;
+        const ax = skp.x + ROOM_X + Math.cos(a) * 34, ay = skp.y + ROOM_Y + Math.sin(a) * 34;
         ctx.save();
         ctx.translate(ax, ay);
         ctx.rotate(a);
@@ -479,6 +514,8 @@ export function createGameScene(s: Services, p: SceneParams): Scene {
         // the slice floats away toward the top of the screen
         const y = f.y - easeOutCubic(k) * (f.y - 30);
         const x = f.x + Math.sin(f.t * 3) * 18;
+        if (extra.drawPizzaSlice) extra.drawPizzaSlice(ctx, x, y, 30, -Math.PI / 2 + Math.sin(f.t * 2) * 0.4);
+        else {
         ctx.fillStyle = '#ffcc55';
         ctx.beginPath();
         ctx.moveTo(x, y - 14);
@@ -491,8 +528,9 @@ export function createGameScene(s: Services, p: SceneParams): Scene {
         ctx.arc(x - 2, y + 3, 2.6, 0, Math.PI * 2);
         ctx.arc(x + 3, y - 3, 2.2, 0, Math.PI * 2);
         ctx.fill();
-        drawText(ctx, f.text, x, y + 30, { size: 18, align: 'center', shadow: true });
-      } else drawText(ctx, f.text, f.x, f.y - f.t * 22, { size: 20, align: 'center', shadow: true, weight: 700 });
+        }
+        drawText(ctx, s.t(f.key), x, y + 30, { size: 18, align: 'center', shadow: true });
+      } else drawText(ctx, s.t(f.key), f.x, f.y - f.t * 22, { size: 20, align: 'center', shadow: true, weight: 700 });
       ctx.globalAlpha = 1;
     }
   };
@@ -509,8 +547,10 @@ export function createGameScene(s: Services, p: SceneParams): Scene {
     } else if (ph === 'clapper') {
       art.drawClapperboard(ctx, Math.min(4, run.take + (run.phaseT < PHASE.clapper * PHASE.clapperSnap ? 1 : 0)) as Take, run.phaseT / PHASE.clapper, sceneLabel());
     } else if (ph === 'caught') {
-      if (caughtLine) drawText(ctx, caughtLine, 640, 330, { size: 40, align: 'center', shadow: true, weight: 700 });
-      if (subtitle) drawText(ctx, subtitle, 640, 680, { size: 20, align: 'center', shadow: true, color: '#ffe9a8' });
+      if (caughtTake) {
+        drawText(ctx, s.t(`game.caught.${caughtTake}`), 640, 330, { size: 40, align: 'center', shadow: true, weight: 700 });
+        drawText(ctx, s.t('game.caught.sub', { n: caughtTake }), 640, 680, { size: 20, align: 'center', shadow: true, color: '#ffe9a8' });
+      }
     } else if (ph === 'wrap' || ph === 'lost') {
       ctx.fillStyle = 'rgba(10, 8, 16, 0.5)';
       ctx.fillRect(0, 0, 1280, 720);
@@ -528,7 +568,8 @@ export function createGameScene(s: Services, p: SceneParams): Scene {
     if (prompt && room().prompt) prompt.ui.render(ctx);
   };
 
-  const render = (ctx: CanvasRenderingContext2D) => {
+  const render = (ctx: CanvasRenderingContext2D, alpha = 1) => {
+    alphaNow = paused || run.phase !== 'play' ? 1 : clamp(alpha, 0, 1);
     ctx.save();
     if (shake > 0 && !s.settings.reducedMotion) ctx.translate((fx.next() - 0.5) * shake, (fx.next() - 0.5) * shake);
     renderWorld(ctx);
@@ -536,7 +577,19 @@ export function createGameScene(s: Services, p: SceneParams): Scene {
     ctx.restore();
     art.drawFilmLook(ctx, t, s.settings.reducedMotion ? 0.35 : 0.6);
     drawHud(ctx, hud(), s);
-    if (s.touch.enabled) drawTouchControls(ctx, s.touch);
+    if (s.touch.enabled) {
+      // fade the controls when the sock (or what it is heading for) is underneath them
+      const sk = room().sock;
+      const sx = sk.x + ROOM_X, sy = sk.y + ROOM_Y;
+      const tv = s.touch;
+      const underDash = Math.hypot(sx - tv.dashCenter.x, sy - tv.dashCenter.y) < tv.dashRadius + 50;
+      const stick = tv.stick;
+      const underStick = stick ? Math.hypot(sx - stick.origin.x, sy - stick.origin.y) < 110 : sx < 300 && sy > 480;
+      ctx.save();
+      ctx.globalAlpha = underDash || underStick ? 0.35 : 1;
+      drawTouchControls(ctx, tv);
+      ctx.restore();
+    }
     renderOverlays(ctx);
     if (paused) paused.render(ctx);
   };
@@ -595,14 +648,19 @@ export function createGameScene(s: Services, p: SceneParams): Scene {
   s.bridge.teleport = (tx, ty) => room().teleport(tx, ty);
   s.bridge.win = () => run.requestWin();
   s.bridge.caught = () => run.requestCatch();
+  // not in the DebugBridge contract yet: lets the app (or a test) open the pause menu
+  (s.bridge as typeof s.bridge & { pause?: () => void }).pause = () => { pauseRequested = true; };
+  const onVisibility = () => { if (typeof document !== 'undefined' && document.hidden) pauseRequested = true; };
 
   return {
     enter() {
       onLevel();
+      if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisibility);
       if (run.startLevel === 0) s.saveProgress(progressAfterStart(s.progress));
     },
     exit() {
       stopLoops(0.2);
+      if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisibility);
     },
     update,
     render,

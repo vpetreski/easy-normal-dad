@@ -73,3 +73,15 @@ test('the autopilot clears room 1 on its own', async ({ page }) => {
   }, undefined, { timeout: 45_000 });
   expect(errors).toEqual([]);
 });
+
+test('turning the phone to portrait (or hiding the tab) opens the pause menu', async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto('/?debug');
+  await hooks(page);
+  await page.evaluate(() => (window as unknown as { __END__: Hooks }).__END__.goto('game', { difficulty: 'normal', levelIndex: 1 }));
+  await page.waitForFunction(() => (window as unknown as { __END__: Hooks }).__END__.state()?.phase === 'play', undefined, { timeout: 10_000 });
+  await page.evaluate(() => { document.body.dataset.portrait = '1'; });
+  await page.waitForFunction(() => (window as unknown as { __END__: { state(): { paused: boolean } | null } }).__END__.state()?.paused === true, undefined, { timeout: 5_000 });
+  await page.evaluate(() => { document.body.dataset.portrait = '0'; });
+  expect(errors).toEqual([]);
+});
