@@ -52,7 +52,8 @@ export function createWinScene(s: Services, p: SceneParams): Scene {
     phase = 'ending';
     phaseT = 0;
     s.audio.playMusic('credits', 3);
-    term.wait(0.6).type(t('win.ending')).think(1.8, [t('title.thinking')], t('title.thought', { n: 2 })).say(t('win.endingReply')).call(() => {
+    // from functions, so a language switch mid-ending re-renders the lines in the new language
+    term.wait(0.6).type(() => t('win.ending')).think(1.8, [() => t('title.thinking')], () => t('title.thought', { n: 2 })).say(() => t('win.endingReply')).call(() => {
       nav.set([{ id: 'credits', rect: creditsBtn, kind: 'button' }], 'credits');
     });
     nav.set([], undefined);

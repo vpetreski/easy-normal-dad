@@ -205,7 +205,8 @@ export function createGameScene(s: Services, p: SceneParams): Scene {
     }
     if (!prompt || prompt.room !== r.prompt) {
       const pr = r.prompt;
-      prompt = { ui: new PermissionPrompt(promptSpec(pr.id, pr.mode, pr.mode === 'answer' ? pr.timeout : undefined), s), room: pr };
+      // resolved at render time, so a language switch mid-prompt shows the new language
+      prompt = { ui: new PermissionPrompt(() => promptSpec(pr.id, pr.mode, pr.mode === 'answer' ? pr.timeout : undefined), s), room: pr };
     }
     const res = prompt.ui.update(dt, input);
     if (res !== 'pending') r.answerPrompt(res);

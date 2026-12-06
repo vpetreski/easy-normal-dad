@@ -27,6 +27,15 @@ export type TermLine =
 
 type Step = (dt: number, silent: boolean) => boolean;
 
+/**
+ * Script text: a string, or a function that returns it (e.g. `() => s.t('title.brief')`). Functions are resolved
+ * again when the language changes, so a script built once re-renders in the new language, keeping its progress.
+ */
+export type Txt = string | (() => string);
+const res = (x: Txt): string => (typeof x === 'function' ? x() : x);
+/** Progress carried across a re-translation: fully shown stays fully shown, partly shown is clamped. */
+const carry = (shown: number, oldLen: number, newLen: number): number => (shown >= oldLen ? newLen : Math.min(shown, newLen));
+
 export const SPINNER_GLYPHS = ['·', '✢', '✳', '✶', '✻', '✽', '✻', '✶', '✳', '✢'];
 
 export interface TerminalRenderOpts {
@@ -42,11 +51,29 @@ export class Terminal {
   lines: TermLine[] = [];
   private steps: Step[] = [];
   private t = 0;
+  /** Re-resolve every line's text (registered by lines built from functions). */
+  private relabels: (() => void)[] = [];
+  private lang: string | undefined;
   /** Characters per second for typed input and streamed output. */
   typeCps = 24;
   streamCps = 70;
 
-  constructor(private readonly s: Services | null = null) {}
+  constructor(private readonly s: Services | null = null) {
+    this.lang = s?.settings.lang;
+  }
+
+  /** Re-translate the script's lines when the language changed since the last call (update and render call it). */
+  private syncLang(): void {
+    const lang = this.s?.settings.lang;
+    if (lang === this.lang) return;
+    this.lang = lang;
+    for (const f of this.relabels) f();
+  }
+
+  /** Register `f` to re-resolve a line when any of its sources is a function. */
+  private relabel(srcs: (Txt | undefined)[], f: () => void): void {
+    if (srcs.some((x) => typeof x === 'function')) this.relabels.push(f);
+  }
 
   get idle(): boolean {
     return this.steps.length === 0;
@@ -63,8 +90,14 @@ export class Terminal {
   }
 
   /** A typed user prompt "> text" (one keystroke sound per character). */
-  type(text: string, caption?: string): this {
-    const line: TermLine = { kind: 'input', text, shown: 0, caption };
+  type(text: Txt, caption?: Txt): this {
+    const line: Extract<TermLine, { kind: 'input' }> = { kind: 'input', text: res(text), shown: 0, caption: caption === undefined ? undefined : res(caption) };
+    this.relabel([text, caption], () => {
+      const t = res(text);
+      line.shown = carry(line.shown, line.text.length, t.length);
+      line.text = t;
+      if (caption !== undefined) line.caption = res(caption);
+    });
     let started = false, acc = 0;
     this.steps.push((dt, silent) => {
       if (!started) {
@@ -72,19 +105,24 @@ export class Terminal {
         started = true;
       }
       acc += dt * this.typeCps;
-      while (acc >= 1 && line.shown < text.length) {
+      while (acc >= 1 && line.shown < line.text.length) {
         acc -= 1;
-        this.sfxType(silent, text[line.shown]!);
+        this.sfxType(silent, line.text[line.shown]!);
         line.shown++;
       }
-      return line.shown >= text.length;
+      return line.shown >= line.text.length;
     });
     return this.wait(0.25);
   }
 
   /** Claude's reply, streamed in quickly with a "●" bullet. */
-  say(text: string, color?: string): this {
-    const line: TermLine = { kind: 'out', text, shown: 0, color };
+  say(text: Txt, color?: string): this {
+    const line: Extract<TermLine, { kind: 'out' }> = { kind: 'out', text: res(text), shown: 0, color };
+    this.relabel([text], () => {
+      const t = res(text);
+      line.shown = carry(line.shown, line.text.length, t.length);
+      line.text = t;
+    });
     let started = false, acc = 0;
     this.steps.push((dt) => {
       if (!started) {
@@ -94,15 +132,19 @@ export class Terminal {
       acc += dt * this.streamCps;
       const n = Math.floor(acc);
       acc -= n;
-      line.shown = Math.min(text.length, line.shown + n);
-      return line.shown >= text.length;
+      line.shown = Math.min(line.text.length, line.shown + n);
+      return line.shown >= line.text.length;
     });
     return this;
   }
 
   /** "✻ Thinking…" for `seconds`, cycling labels; then it collapses to "✻ {doneLabel}" (or vanishes if !keep). */
-  think(seconds: number, labels: string[], doneLabel: string, keep = true): this {
-    const line: TermLine = { kind: 'spinner', labels, t: 0, done: false, doneLabel };
+  think(seconds: number, labels: Txt[], doneLabel: Txt, keep = true): this {
+    const line: Extract<TermLine, { kind: 'spinner' }> = { kind: 'spinner', labels: labels.map(res), t: 0, done: false, doneLabel: res(doneLabel) };
+    this.relabel([...labels, doneLabel], () => {
+      line.labels = labels.map(res);
+      line.doneLabel = res(doneLabel);
+    });
     let started = false;
     this.steps.push((dt) => {
       if (!started) {
@@ -121,8 +163,9 @@ export class Terminal {
   }
 
   /** Start a rounded plan box. */
-  box(title: string): this {
-    const line: TermLine = { kind: 'box', title, items: [], alpha: 0 };
+  box(title: Txt): this {
+    const line: Extract<TermLine, { kind: 'box' }> = { kind: 'box', title: res(title), items: [], alpha: 0 };
+    this.relabel([title], () => { line.title = res(title); });
     let started = false;
     this.steps.push((dt) => {
       if (!started) {
@@ -144,11 +187,12 @@ export class Terminal {
   }
 
   /** Add a bullet to the last box (fades in). `isNew` highlights it like a fresh diff line. */
-  item(text: string, isNew = false, pause = 0.35): this {
+  item(text: Txt, isNew = false, pause = 0.35): this {
     let it: BoxItem | null = null;
+    this.relabel([text], () => { if (it) it.text = res(text); });
     this.steps.push((dt, silent) => {
       if (!it) {
-        it = { text, alpha: 0, strike: 0, replShown: 0, fresh: 0, isNew };
+        it = { text: res(text), alpha: 0, strike: 0, replShown: 0, fresh: 0, isNew };
         this.lastBox()?.items.push(it);
         if (!silent && this.s) this.s.audio.sfx('uiMove', { volume: 0.35, pitch: isNew ? 1.3 : 1.1 });
       }
@@ -159,38 +203,52 @@ export class Terminal {
   }
 
   /** Strike through bullet `index` of the last box and type `repl` after it. */
-  strike(index: number, repl: string): this {
+  strike(index: number, repl: Txt): this {
     let acc = 0;
+    let target: BoxItem | null = null;
+    this.relabel([repl], () => {
+      if (!target || target.repl === undefined) return;
+      const r = res(repl);
+      target.replShown = carry(target.replShown, target.repl.length, r.length);
+      target.repl = r;
+    });
     this.steps.push((dt, silent) => {
       const it = this.lastBox()?.items[index];
       if (!it) return true;
+      target = it;
       if (it.strike < 1) {
         it.strike = Math.min(1, it.strike + dt * 2.2);
         return false;
       }
-      it.repl = repl;
+      if (it.repl === undefined) it.repl = res(repl);
+      const r = it.repl;
       acc += dt * this.typeCps * 1.3;
-      while (acc >= 1 && it.replShown < repl.length) {
+      while (acc >= 1 && it.replShown < r.length) {
         acc -= 1;
-        this.sfxType(silent, repl[it.replShown]!);
+        this.sfxType(silent, r[it.replShown]!);
         it.replShown++;
       }
-      return it.replShown >= repl.length;
+      return it.replShown >= r.length;
     });
     return this.wait(0.4);
   }
 
   /** A question line ("Approve plan? (y/n)"); the answer is filled in later with answer(). */
-  ask(text: string, color?: string): this {
-    const line: TermLine = { kind: 'ask', text, shown: 0, answer: '', answerShown: 0, color };
+  ask(text: Txt, color?: string): this {
+    const line: Extract<TermLine, { kind: 'ask' }> = { kind: 'ask', text: res(text), shown: 0, answer: '', answerShown: 0, color };
+    this.relabel([text], () => {
+      const t = res(text);
+      line.shown = carry(line.shown, line.text.length, t.length);
+      line.text = t;
+    });
     let started = false;
     this.steps.push((dt) => {
       if (!started) {
         this.lines.push(line);
         started = true;
       }
-      line.shown = Math.min(text.length, line.shown + dt * this.streamCps);
-      return line.shown >= text.length;
+      line.shown = Math.min(line.text.length, line.shown + dt * this.streamCps);
+      return line.shown >= line.text.length;
     });
     return this;
   }
@@ -242,6 +300,7 @@ export class Terminal {
   }
 
   update(dt: number): void {
+    this.syncLang();
     this.t += dt;
     for (const l of this.lines) if (l.kind === 'box') for (const it of l.items) it.fresh += dt;
     this.advance(dt, false);
@@ -261,6 +320,7 @@ export class Terminal {
   // ─────────────────────────────────────── rendering
 
   render(ctx: CanvasRenderingContext2D, r: Rect, o: TerminalRenderOpts = {}): void {
+    this.syncLang();
     const fs = o.fontSize ?? 20;
     const lh = Math.round(fs * 1.5);
     ctx.save();

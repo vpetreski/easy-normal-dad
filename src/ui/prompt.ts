@@ -39,8 +39,13 @@ export class PermissionPrompt {
   /** The device answering: touch gets three big side-by-side buttons, keys and pads get the classic list. */
   device: InputFrame['device'];
 
-  constructor(readonly spec: PermissionPromptSpec, private readonly s: Services) {
+  /** `spec` may be a function: it is resolved at every use, so the text follows a language switch mid-prompt. */
+  constructor(private readonly specSrc: PermissionPromptSpec | (() => PermissionPromptSpec), private readonly s: Services) {
     this.device = s.touch.enabled ? 'touch' : 'keyboard';
+  }
+
+  get spec(): PermissionPromptSpec {
+    return typeof this.specSrc === 'function' ? this.specSrc() : this.specSrc;
   }
 
   /** The answer buttons' tap targets in design px (valid after the first render). */
@@ -109,8 +114,9 @@ export class PermissionPrompt {
   render(ctx: CanvasRenderingContext2D): void {
     syncTheme(this.s.settings);
     const t = this.s.t.bind(this.s);
-    const { header, sub } = promptHeader(this.spec.action, t);
-    const preview = this.spec.preview.slice(0, 4);
+    const spec = this.spec;
+    const { header, sub } = promptHeader(spec.action, t);
+    const preview = spec.preview.slice(0, 4);
     const touch = this.device === 'touch';
     const fs = touch ? 22 : 20, lh = touch ? 30 : 28;
     const w = touch ? 980 : 720;

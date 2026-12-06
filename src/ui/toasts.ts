@@ -10,10 +10,9 @@ import { drawAchievementIcon } from './icons';
 
 interface Toast {
   kind: 'ach' | 'text';
+  /** Achievement toasts keep only the id: their text is resolved at render, in the current language. */
   id?: AchievementId;
-  label?: string;
   title: string;
-  line?: string;
   t: number;
 }
 
@@ -24,8 +23,8 @@ export class Toasts {
   private queue: Toast[] = [];
   private active: Toast[] = [];
 
-  achievement(id: AchievementId, s: Services): void {
-    this.queue.push({ kind: 'ach', id, label: s.t('ach.unlocked'), title: s.t(`ach.${id}`), line: s.t(`ach.${id}.desc`), t: 0 });
+  achievement(id: AchievementId, _s?: Services): void {
+    this.queue.push({ kind: 'ach', id, title: '', t: 0 });
   }
 
   push(text: string): void {
@@ -65,9 +64,9 @@ export class Toasts {
         ctx.fill();
         ctx.restore();
         drawAchievementIcon(ctx, a.id!, x + 52, y + 52, 60, a.t);
-        drawText(ctx, a.label ?? '', x + 106, y + 28, { size: 18, weight: 600, color: C.yellow });
-        drawText(ctx, a.title, x + 106, y + 58, { size: 26, weight: 700, maxWidth: w - 122 });
-        drawText(ctx, a.line ?? '', x + 106, y + 88, { size: 22, weight: 500, color: dimInk(), maxWidth: w - 122 });
+        drawText(ctx, s.t('ach.unlocked'), x + 106, y + 28, { size: 18, weight: 600, color: C.yellow });
+        drawText(ctx, s.t(`ach.${a.id!}`), x + 106, y + 58, { size: 26, weight: 700, maxWidth: w - 122 });
+        drawText(ctx, s.t(`ach.${a.id!}.desc`), x + 106, y + 88, { size: 22, weight: 500, color: dimInk(), maxWidth: w - 122 });
       } else {
         const w = Math.min(700, measureText(ctx, a.title, { size: 24, weight: 600 }) + 44), x = VIEW_W - 16 - w + slide;
         this.panel(ctx, x, y, w, h, C.pink);

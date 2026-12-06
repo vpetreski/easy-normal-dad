@@ -252,6 +252,45 @@ describe('Terminal and Toasts', () => {
     expect(term.lines.map((l) => l.kind)).toEqual(['input', 'out', 'ask']);
   });
 
+  it('re-renders a script built from functions in the new language, keeping its progress', () => {
+    const s = fakeServices();
+    const term = new Terminal(s)
+      .type(() => s.t('title.brief'))
+      .say(() => s.t('title.reply'))
+      .box(() => s.t('title.planTitle'))
+      .item(() => s.t('title.plan1'))
+      .strike(0, () => s.t('title.plan1b'))
+      .ask(() => s.t('title.approve'));
+    // run until the reply is streaming
+    for (let i = 0; i < 2000 && !term.lines.some((l) => l.kind === 'out' && l.shown > 0); i++) term.update(1 / 60);
+    const input = term.lines.find((l) => l.kind === 'input')!;
+    expect(input.kind === 'input' && input.shown).toBe(translate('en', 'title.brief').length);
+    toggleLang(s);
+    term.update(0);
+    expect(input.kind === 'input' && input.text).toBe(translate('es', 'title.brief'));
+    // the typed line stays fully typed in the new language
+    expect(input.kind === 'input' && input.shown).toBe(translate('es', 'title.brief').length);
+    term.finish();
+    const box = term.lines.find((l) => l.kind === 'box')!;
+    expect(box.kind === 'box' && box.title).toBe(translate('es', 'title.planTitle'));
+    toggleLang(s);
+    term.update(0);
+    expect(box.kind === 'box' && box.items[0]!.text).toBe(translate('en', 'title.plan1'));
+    expect(box.kind === 'box' && box.items[0]!.repl).toBe(translate('en', 'title.plan1b'));
+    expect(box.kind === 'box' && box.items[0]!.replShown).toBe(translate('en', 'title.plan1b').length);
+    const ask = term.lines.find((l) => l.kind === 'ask')!;
+    expect(ask.kind === 'ask' && ask.text).toBe(translate('en', 'title.approve'));
+  });
+
+  it('resolves a prompt spec given as a function at every use (language switch mid-prompt)', () => {
+    const s = fakeServices();
+    const p = new PermissionPrompt(() => ({ action: s.t('pause.restart'), preview: [s.t('pause.quit')], mode: 'answer' }), s);
+    expect(p.spec.action).toBe('Restart room');
+    toggleLang(s);
+    expect(p.spec.action).toBe('Repetir el cuarto');
+    expect(p.spec.preview).toEqual(['Salir al menú']);
+  });
+
   it('queues toasts, three at a time, and expires them', () => {
     const s = fakeServices();
     const t = new Toasts();

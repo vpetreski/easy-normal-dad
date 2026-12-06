@@ -34,24 +34,25 @@ export function createTitleScene(s: Services, _p: SceneParams): Scene {
     no: { x: 650, y: BAR_Y, w: 190, h: 84 },
   };
 
+  // built once, from functions: a language switch (L or the pill) re-renders every line in the new language
   term
     .wait(0.7)
-    .type(t('title.brief'))
-    .think(2.1, [t('title.thinking'), t('title.pairing')], t('title.thought', { n: 2 }), false)
-    .say(t('title.reply'))
+    .type(() => t('title.brief'))
+    .think(2.1, [() => t('title.thinking'), () => t('title.pairing')], () => t('title.thought', { n: 2 }), false)
+    .say(() => t('title.reply'))
     .wait(0.2)
-    .box(t('title.planTitle'))
-    .item(t('title.plan1'), false, 0.7)
-    .strike(0, t('title.plan1b'))
-    .item(t('title.plan2'))
-    .item(t('title.plan3'))
-    .item(t('title.plan4'), false, 0.9)
-    .type(t('title.son'), t('title.sonCaption'))
-    .think(1.2, [t('title.updating')], t('title.thought', { n: 1 }), false)
-    .item(t('title.plan5'), true, 0.3)
-    .say(t('title.reply2'))
+    .box(() => t('title.planTitle'))
+    .item(() => t('title.plan1'), false, 0.7)
+    .strike(0, () => t('title.plan1b'))
+    .item(() => t('title.plan2'))
+    .item(() => t('title.plan3'))
+    .item(() => t('title.plan4'), false, 0.9)
+    .type(() => t('title.son'), () => t('title.sonCaption'))
+    .think(1.2, [() => t('title.updating')], () => t('title.thought', { n: 1 }), false)
+    .item(() => t('title.plan5'), true, 0.3)
+    .say(() => t('title.reply2'))
     .wait(0.3)
-    .ask(t('title.approve'))
+    .ask(() => t('title.approve'))
     .call(() => {
       phase = 'approve';
       markIntroSeen();
@@ -73,10 +74,10 @@ export function createTitleScene(s: Services, _p: SceneParams): Scene {
     term.answer(a);
     if (a === 'y') {
       s.audio.sfx('promptYes');
-      term.wait(0.25).say(t('title.approved'), C.green).wait(0.5).call(() => out.start());
+      term.wait(0.25).say(() => t('title.approved'), C.green).wait(0.5).call(() => out.start());
     } else {
       s.audio.sfx('promptNo');
-      term.wait(0.35).say(t('title.tooLate'), C.yellow).wait(1.5).call(() => out.start());
+      term.wait(0.35).say(() => t('title.tooLate'), C.yellow).wait(1.5).call(() => out.start());
     }
   };
 
