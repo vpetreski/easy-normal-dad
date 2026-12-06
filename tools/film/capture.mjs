@@ -46,9 +46,15 @@ function encoder(path) {
   const ff = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(fps), '-c:v', 'png',
     '-i', '-', '-c:v', 'libx264', '-preset', 'slow', '-crf', '12', '-pix_fmt', 'yuv420p', '-r', String(fps), path],
   { stdio: ['pipe', 'inherit', 'inherit'] });
-  const done = new Promise((res, rej) => ff.on('close', (c) => (c === 0 ? res() : rej(new Error(`ffmpeg ${c}`)))));
+  let failed = null;
+  ff.stdin.on('error', (e) => { failed = e; });
+  const done = new Promise((res, rej) => ff.on('close', (c) => (c === 0 ? res() : rej(failed ?? new Error(`ffmpeg ${c}`)))));
   return {
-    write: (buf) => new Promise((res) => (ff.stdin.write(buf) ? res() : ff.stdin.once('drain', res))),
+    write: (buf) => new Promise((res, rej) => {
+      if (failed) return rej(failed);
+      if (ff.stdin.write(buf)) res();
+      else ff.stdin.once('drain', res);
+    }),
     close: async () => { ff.stdin.end(); await done; },
   };
 }
@@ -72,6 +78,7 @@ for (const shot of shots) {
   const log = [];
   let t = 0; // sim seconds since goto (counted in whole steps)
   let step = 0;
+  let nextLog = 0;
   let enc = null, cur = null;
   const timeline = [];
   while (t < end) {
@@ -105,7 +112,8 @@ for (const shot of shots) {
       step += until;
     }
     t = step / SIM_HZ;
-    if (step % 600 === 0) {
+    if (step >= nextLog) {
+      nextLog += 600;
       const st = await page.evaluate(() => ({ scene: window.__END__.scene(), s: window.__END__.state() }));
       timeline.push({ t: +t.toFixed(2), scene: st.scene, phase: st.s?.phase, level: st.s?.levelIndex, take: st.s?.take });
     }

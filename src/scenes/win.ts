@@ -224,7 +224,7 @@ export function createWinScene(s: Services, p: SceneParams): Scene {
       drawText(ctx, value, CARD.x + CARD.w - 48, y, { size: 26, weight: 700, align: 'right', color: color ?? C.ink, font: i === 1 ? 'display' : 'mono' });
       ctx.restore();
     });
-    if (r.difficulty === 'dad') {
+    if (r.difficulty === 'dad' && r.fullRun !== false) {
       // the first Dad win "has never happened"; after that the line counts, like the menu sticker
       const wins = s.progress.dadWins;
       const line = wins >= 2 ? t('win.dadLine.again', { n: wins }) : t('win.dadLine');
