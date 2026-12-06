@@ -6,7 +6,7 @@ import { Screen } from './engine/canvas';
 import { Input } from './engine/input';
 import { Loop } from './engine/loop';
 import { loadProgress, loadSettings, saveProgress, saveSettings } from './engine/storage';
-import { createAudio } from './audio';
+import { audioBufferToWav, createAudio, renderOffline, setAudioClock } from './audio';
 import { translate } from './ui/i18n';
 import { Toasts } from './ui';
 import { createBootScene } from './scenes/boot';
@@ -128,7 +128,12 @@ export class App {
   }
 
   private installHooks(film: boolean): void {
-    if (film) this.loop.manual = true;
+    if (film) {
+      // Film mode: the page only advances when the renderer calls step(); sound is logged on the sim clock and
+      // rendered offline afterwards, so picture and sound come from the same deterministic run.
+      this.loop.manual = true;
+      setAudioClock(this.services.audio, () => this.simTime);
+    }
     const hooks: DebugHooks = {
       scene: () => this.sceneId,
       state: () => this.services.bridge.state?.() ?? null,
@@ -144,7 +149,26 @@ export class App {
       audioEvents: () => this.services.audio.events,
       fps: () => this.loop.fps,
     };
-    (window as unknown as { __END__: DebugHooks }).__END__ = hooks;
+    const extra = {
+      simTime: () => this.simTime,
+      /** Render every logged sound from sim time 0 to `seconds` and return a 48 kHz WAV as base64 chunks. */
+      renderAudio: async (seconds: number): Promise<string[]> => {
+        const buf = await renderOffline(this.services.audio.events, seconds, {
+          sampleRate: 48000,
+          volumes: { master: this.settings.master, music: this.settings.music, sfx: this.settings.sfx },
+        });
+        const bytes = new Uint8Array(audioBufferToWav(buf, { sampleRate: 48000 }));
+        const chunks: string[] = [];
+        for (let i = 0; i < bytes.length; i += 1 << 20) {
+          let bin = '';
+          const part = bytes.subarray(i, i + (1 << 20));
+          for (let j = 0; j < part.length; j += 0x8000) bin += String.fromCharCode(...part.subarray(j, j + 0x8000));
+          chunks.push(btoa(bin));
+        }
+        return chunks;
+      },
+    };
+    (window as unknown as { __END__: DebugHooks & typeof extra }).__END__ = { ...hooks, ...extra };
     void this.lastInput;
   }
 }
