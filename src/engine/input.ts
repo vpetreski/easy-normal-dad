@@ -13,6 +13,13 @@ const KEYMAP: Record<string, string> = {
 type Btn = 'up' | 'down' | 'left' | 'right' | 'dash' | 'confirm' | 'back' | 'pause' | 'yes' | 'no';
 
 /**
+ * True while Cmd, Ctrl or Alt is down: the key is a browser or system shortcut (Cmd+S, Ctrl+D), not a move. macOS
+ * also sends no keyup for a key released under Cmd, so holding it would never end.
+ */
+export const isChord = (e: Pick<KeyboardEvent, 'metaKey' | 'ctrlKey' | 'altKey'>): boolean =>
+  e.metaKey || e.ctrlKey || e.altKey;
+
+/**
  * Merges keyboard, gamepad and touch into one InputFrame per fixed step.
  * Edges ("pressed") are latched between steps so a quick tap is never lost between two updates.
  */
@@ -43,6 +50,10 @@ export class Input {
 
   constructor(target: HTMLElement, private readonly toDesign: (x: number, y: number) => Vec2) {
     addEventListener('keydown', (e) => {
+      if (isChord(e)) {
+        this.release(); // a direction already held: its keyup may never come
+        return;
+      }
       const b = KEYMAP[e.code] as Btn | undefined;
       this.device = 'keyboard';
       this.any = true;
@@ -80,7 +91,7 @@ export class Input {
     this.touch.noDash = rects && rects.length ? rects.map((r) => ({ ...r })) : undefined;
   }
 
-  /** Focus lost: let go of every held key, the stick and the dash button. */
+  /** Focus lost or a shortcut pressed: let go of every held key, the stick and the dash button. */
   private release(): void {
     this.held.clear();
     this.stickId = null;

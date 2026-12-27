@@ -110,3 +110,35 @@ test('turning the phone to portrait (or hiding the tab) opens the pause menu', a
   await page.evaluate(() => { document.body.dataset.portrait = '0'; });
   expect(errors).toEqual([]);
 });
+
+test('a browser shortcut is left alone and does not leave the sock walking', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop', 'one keyboard is enough');
+  await page.goto('/?debug');
+  await hooks(page);
+  await page.evaluate(() => (window as unknown as { __END__: Hooks }).__END__.goto('game', { difficulty: 'easy', levelIndex: 0 }));
+  await page.waitForFunction(() => (window as unknown as { __END__: Hooks }).__END__.state()?.phase === 'play');
+  const x = () => page.evaluate(() => (window as unknown as { __END__: Hooks }).__END__.state()!.sock.x);
+  await page.evaluate(() => addEventListener('keydown', (e) => {
+    if (e.code === 'KeyD') document.body.dataset.prevented = String(e.defaultPrevented);
+  }));
+
+  // macOS: Cmd+D sends no keyup for D
+  const start = await x();
+  await page.keyboard.down('Meta');
+  await page.keyboard.down('d');
+  await page.keyboard.up('Meta');
+  await page.waitForTimeout(400);
+  expect(await x()).toBe(start);
+  expect(await page.evaluate(() => document.body.dataset.prevented)).toBe('false');
+
+  // the key still moves the sock on its own, and pressing Cmd while it is held lets go of it
+  await page.keyboard.up('d');
+  await page.keyboard.down('d');
+  await page.waitForTimeout(300);
+  expect(await x()).toBeGreaterThan(start);
+  await page.keyboard.down('Meta');
+  await page.waitForTimeout(500); // the sock slides to a stop
+  const stopped = await x();
+  await page.waitForTimeout(300);
+  expect(await x()).toBe(stopped);
+});

@@ -3,6 +3,7 @@
 // (switch language anywhere). Installed lazily on first use, browser only; harmless in tests.
 import type { Services, Vec2 } from '../contracts';
 import { VIEW_H, VIEW_W } from '../contracts';
+import { isChord } from '../engine/input';
 
 let installed = false;
 let mousePos: Vec2 | null = null;
@@ -51,12 +52,13 @@ export function installUiInput(): void {
   window.addEventListener('pointerup', up);
   window.addEventListener('pointercancel', up);
   window.addEventListener('keydown', (e) => {
+    if (isChord(e)) return;
     const m = /^(?:Digit|Numpad)([1-3])$/.exec(e.code);
     if (m) {
       digits.push(Number(m[1]));
       if (digits.length > 4) digits.shift();
     }
-    if (e.code === 'KeyL' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) langPresses++;
+    if (e.code === 'KeyL' && !e.repeat) langPresses++;
   });
 }
 
