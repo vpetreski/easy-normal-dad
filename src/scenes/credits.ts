@@ -1,4 +1,4 @@
-// Credits: a slow scroll over warm music, roles as in the article, a few true jokes and
+// Credits: a slow scroll over warm music, roles as in the article, a few true jokes, "Made with Claude Code" and
 // the GitHub link. Any key or tap → menu.
 import type { InputFrame, Scene, SceneParams, Services } from '../contracts';
 import { VIEW_H, VIEW_W } from '../contracts';
@@ -47,6 +47,7 @@ export function createCreditsScene(s: Services, _p: SceneParams): Scene {
     { kind: 'line', text: t('credits.pizza') },
     { kind: 'line', text: dadLine() },
     { kind: 'gap', h: 90 },
+    { kind: 'big', text: t('credits.madeWith'), color: C.orange },
     { kind: 'sub', text: t('credits.github') },
     { kind: 'link', text: t('credits.url') },
     { kind: 'gap', h: 60 },
