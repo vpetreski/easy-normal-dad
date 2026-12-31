@@ -198,7 +198,6 @@ export function createMenuScene(s: Services, _p: SceneParams): Scene {
       // footer
       const hint = device === 'touch' ? t('menu.hintTouch') : device === 'gamepad' ? t('menu.hintPad') : t('menu.hintKeys');
       drawText(ctx, hint, 30, VIEW_H - 26, { size: 22, color: dimInk(), maxWidth: LANG_PILL.x - 50 });
-      drawText(ctx, `✻ ${t('menu.madeWith')}`, VIEW_W - 30, VIEW_H - 26, { size: 22, color: dimInk(), align: 'right', maxWidth: VIEW_W - LANG_PILL.x - LANG_PILL.w - 50 });
       ctx.restore();
       if (panel) {
         ctx.fillStyle = highContrast() ? 'rgba(0,0,0,0.8)' : 'rgba(8,6,14,0.55)';
