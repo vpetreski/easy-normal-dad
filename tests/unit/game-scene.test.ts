@@ -1,9 +1,10 @@
-// The game scene's update loop with fake services (no canvas: update only): audio loops and the pause menu.
-import { describe, expect, it } from 'vitest';
+// The game and win scenes with fake services (no canvas): audio loops, the pause menu and what the screen says.
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { LoopId, SceneParams, Services } from '../../src/contracts';
 import { STEP } from '../../src/contracts';
 import { emptyInput } from '../../src/engine/input';
 import { createGameScene } from '../../src/game/GameScene';
+import { createWinScene } from '../../src/scenes/win';
 import { translate } from '../../src/ui/i18n';
 
 interface Fake extends Services {
@@ -137,5 +138,42 @@ describe('GameScene caught line', () => {
     expect(st.catches).toBe(2);
     expect(st.take).toBe(1);
     expect(st.caughtTake).toBe(1);
+  });
+});
+
+/** A 2D context that draws nothing and keeps the text it is given. */
+function textCtx(said: string[]): CanvasRenderingContext2D {
+  const gradient = { addColorStop() {} };
+  return new Proxy({} as Record<string | symbol, unknown>, {
+    get(target, prop) {
+      if (prop in target) return target[prop];
+      if (prop === 'fillText') return (text: string) => said.push(text);
+      if (prop === 'measureText') return (text: string) => ({ width: text.length * 10 });
+      if (prop === 'createLinearGradient' || prop === 'createRadialGradient') return () => gradient;
+      return () => {};
+    },
+  }) as unknown as CanvasRenderingContext2D;
+}
+
+describe('win scene', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('shows a subtitle while the kids cheer', () => {
+    vi.stubGlobal('document', { createElement: () => ({ width: 0, height: 0, getContext: () => textCtx([]) }) }); // sprites
+    const s = fakeServices();
+    const sounds: string[] = [];
+    s.audio.sfx = (id) => { sounds.push(id); };
+    const scene = createWinScene(s, {});
+    const frame = () => {
+      const said: string[] = [];
+      scene.update(STEP, emptyInput());
+      scene.render(textCtx(said), 1);
+      return said;
+    };
+    expect(frame()).not.toContain('[kids cheer]');
+    let said: string[] = [];
+    for (let i = 0; i < 60 * 4 && !sounds.includes('cheer'); i++) said = frame();
+    expect(sounds).toContain('cheer');
+    expect(said).toContain('[kids cheer]');
   });
 });

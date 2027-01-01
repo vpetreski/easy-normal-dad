@@ -585,6 +585,7 @@ export function createGameScene(s: Services, p: SceneParams): Scene {
       if (rec) drawText(ctx, `${rec.time.toFixed(1)} s · ${rec.itemsFound}/${rec.itemsTotal}`, 640, 375, { size: 22, align: 'center', shadow: true, font: 'mono' });
     } else if (ph === 'reunion') {
       drawText(ctx, s.t('game.reunion'), 640, 300, { size: 56, align: 'center', shadow: true, weight: 700 });
+      drawText(ctx, s.t('win.cheer'), 640, 680, { size: 20, align: 'center', shadow: true, color: '#ffe9a8' });
       if (run.phaseT < 0.1) particles.emit('confetti', 640, 280, 4);
     }
     if (prompt && room().prompt) prompt.ui.render(ctx);

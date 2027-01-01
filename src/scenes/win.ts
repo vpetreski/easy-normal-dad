@@ -135,6 +135,7 @@ export function createWinScene(s: Services, p: SceneParams): Scene {
           ctx.restore();
           drawText(ctx, t('win.sub'), VIEW_W / 2, 210, { size: 26, align: 'center', color: dimInk(), alpha: k, shadow: true });
         }
+        if (cheered) drawText(ctx, t('win.cheer'), VIEW_W / 2, 680, { size: 20, align: 'center', shadow: true, color: '#ffe9a8' });
       } else if (phase === 'results') drawResults(ctx);
       else drawEnding(ctx);
       drawFade(ctx, out.progress);

@@ -39,7 +39,7 @@ modules talk. When they disagree, fix one of them; never ship the disagreement.
 |---|---|---|---|
 | Move | arrows / WASD | left stick / d-pad | left thumb (floating stick) |
 | Dash | Space / Shift | A | right side button |
-| Answer a permission prompt | Y / N or 1 2 3 (Enter = yes; arrows and dash keep moving the sock) | Y / X | tap the button (never dashes) |
+| Answer a permission prompt | Y / N or 1 2 3 (Enter = yes, Esc = no; arrows and dash keep moving the sock) | Y / X | tap the button (never dashes) |
 | Pause | P / Esc | Start | pause button top-right |
 
 ## Flow
@@ -69,9 +69,9 @@ modules talk. When they disagree, fix one of them; never ship the disagreement.
   final room the goal is the pair itself.
 - **Sniff meter:** a nose icon with a glow; the closer the pair (or the room goal), the stronger the glow and the
   faster a soft sniff ping. On Easy it also shows an arrow; on Dad it lies a little (noise).
-- **Hiding:** move onto a hideable piece (bed, couch, desk, duvet booth) and stop: the sock slides under. The
+- **Hiding:** move onto a hideable piece (bed, couch, desk, duvet booth, laundry basket) and stop: the sock slides under. The
   machine loses sight, goes to the last place it saw you, searches with a sweeping beam, then patrols.
-- **Vision:** the machine sees in a cone (wider on Dad); walls and solid furniture block sight. Being lit makes you
+- **Vision:** the machine sees in a cone (wider on Dad; the boss sees all around); walls and solid furniture block sight. Being lit makes you
   easier to see (in a lamp's light the cone range doubles).
 - **Pickups:** coins (10), buttons (25), guitar picks (50), plastic bricks (100, and a brick lying loose on the
   floor makes the sock yelp "ouch" and slows it). The head-massage power-up (two little hands): the machine falls
@@ -105,12 +105,12 @@ and you must make the boss break the radiator cover to reach it).
 - Washer: patrol 70, chase 120 (× level × difficulty), turn rate 3.2 rad/s; charge telegraph 0.8 s (Dad 0.5 s), spin
   dash 520 for up to 0.9 s, stunned 1.4 s after a thud. Vision 300 px / 70° (Dad 380 / 90°). Radius 26.
 - Dryer: 85, vision 260 / 360° (it hears you), lint push.
-- Boss washer: radius 40, three hits, rage rises per hit (faster, shorter telegraph, suds trail).
+- Boss washer: radius 40, vision 520 / 360°, three hits, rage rises per hit (faster, shorter telegraph, suds trail).
 
 ## Score and achievements
 
 Score = items + time bonus (par − time, × 10, min 0) + takes bonus (unused takes × 250) + prompt bonus (25 per
-prompt answered in time). Achievements are in `contracts.ts` (`AchievementId`); each has a funny title and a line in
+prompt answered Yes in time). Achievements are in `contracts.ts` (`AchievementId`); each has a funny title and a line in
 both languages.
 
 ## Audio direction
@@ -123,12 +123,12 @@ both languages.
 - **Tension:** as the machine nears, a low-pass opens and a tension layer comes in; when it loses you, it settles.
 - **SFX:** soft, cartoonish, never harsh. Every SFX has 2–3 random variants or pitch jitter.
 - **The scream:** four takes. Funny, cartoonish, high-pitched — a sock, not a person. Take 3 has a sniff in the
-  middle. Take 4 is the best one and is the one heard in gameplay after the first catch (takes 1–3 are used for the
-  first three catches of a run so the player hears the whole "recording session").
+  middle. Take 4 is the best one and is the one heard from the fourth catch of a run on (takes 1–3 are used for the
+  first three so the player hears the whole "recording session").
 
 ## Text and tone
 
-Short, dry, warm. No cringe, no memes, no internet slang. EN and ES (Colombian Spanish, neutral, warm). Examples:
+Short, dry, warm. No cringe, no memes, no internet slang. EN and ES (Colombian Spanish, Paisa, warm). Examples:
 
 - Level 1 tagline: "Where it all began." · Level 2: "Long. Dark. Slightly damp." · Level 3: "Mind the bricks." ·
   Level 4: "Dad's office. Touch nothing. Especially the pizza." · Level 5: "The machine remembers."
