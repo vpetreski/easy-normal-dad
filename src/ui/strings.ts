@@ -185,6 +185,7 @@ export const STRINGS: StringTable = {
   // ── win, results, ending
   'win.reunited': { en: 'Reunited.', es: '¡Juntas otra vez!' },
   'win.sub': { en: 'Two socks. One drawer. Finally.', es: 'Dos medias. Un cajón. Por fin.' },
+  'win.cheer': { en: '[kids cheer]', es: '[los niños celebran]' },
   'win.results': { en: 'Final cut', es: 'Corte final' },
   'win.difficulty': { en: 'Difficulty', es: 'Dificultad' },
   'win.time': { en: 'Time', es: 'Tiempo' },
