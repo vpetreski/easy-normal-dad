@@ -24,8 +24,8 @@ modules talk. When they disagree, fix one of them; never ship the disagreement.
 - **The Sock** (hero): pink, ankle-high, a little brown bear face on the side, white cuff. Big expressive eyes on
   the cuff. Squashes when it stops, stretches when it dashes, shivers when the machine is near, flattens into a puddle
   of fabric when it hides under furniture (only the toe peeks out).
-- **The Other Sock** (the pair): the same sock, mirrored, waiting somewhere in the dark. Hums a tiny tune (a sound
-  you can follow). On Dad it is behind the radiator.
+- **The Other Sock** (the pair): the same sock, mirrored, waiting somewhere in the dark. The sniff meter
+  leads to it. On Dad it is behind the radiator.
 - **The Washing Machine** (antagonist): a front-loader with a round glass door like an eye, a drum that spins faster
   when angry, a control panel that blinks like eyebrows. It waddles, rattles and leaves soap suds. It telegraphs a
   spin dash (shakes, door glows, a rising whine) and then charges in a straight line; it thuds into furniture and is
