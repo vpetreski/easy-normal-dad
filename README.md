@@ -23,8 +23,8 @@ The story of the evening it was born: [Easy, Normal, Dad](https://vanja.io/claud
 
 - Five rooms: the Laundry Room, the Hallway, the Kids' Room, the Home Office and the Spin Cycle.
 - Find the guitar pick, the door opens, get out. In the last room, find the pair.
-- Hide under beds, couches, desks and the duvet recording booth. The machine sees in a cone and remembers where it
-  saw you.
+- Hide under beds, couches, desks, laundry baskets and the duvet recording booth. The machine sees in a cone (the
+  last one sees all around) and remembers where it saw you.
 - The nose is the sniff meter: socks can smell their twin.
 - You get four takes per room. Each catch is a scream; take 3 has a sniff in it.
 - Two little hands = a head massage. The machine falls asleep. No dependencies.
